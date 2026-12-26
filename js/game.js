@@ -1,0 +1,571 @@
+// Oberfläche und Spielablauf. Das Brett ist hier immer aus Sicht des Menschen gespeichert.
+{
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const svg = $("board");
+
+  const LEVEL_NAMES = [
+    "Zieht fast zufällig", "Anfänger", "Lernt noch", "Gelegenheitsspieler", "Solide",
+    "Geübt", "Stark", "Sehr stark", "Experte, rechnet voraus", "Meister, rechnet weit voraus",
+  ];
+
+  // ---------------------------------------------------------------- Speicher
+
+  const load = (key, fallback) => {
+    try { return JSON.parse(localStorage.getItem("backgammon." + key)) ?? fallback; } catch { return fallback; }
+  };
+  const store = (key, value) => {
+    try { localStorage.setItem("backgammon." + key, JSON.stringify(value)); } catch { /* z. B. privater Modus */ }
+  };
+
+  const settings = Object.assign({ level: 3, auto: false }, load("settings", {}));
+  let stats = Object.assign({ score: [0, 0], wins: {} }, load("stats", {}));
+
+  // ---------------------------------------------------------------- Würfel und Computer
+
+  /** Gleichverteilter Würfel aus dem Zufallsgenerator des Browsers. */
+  function rollDie() {
+    const buf = new Uint8Array(1);
+    do crypto.getRandomValues(buf); while (buf[0] >= 252);
+    return 1 + (buf[0] % 6);
+  }
+
+  let worker = null;
+  let nextId = 0;
+  const waiting = new Map();
+  let localNet = null;
+
+  function thinkHere(q) {
+    localNet ??= BG.unpackNet(BG_WEIGHTS);
+    return BG.choosePlay(localNet, q.board, q.d1, q.d2, BG.LEVELS[q.level - 1]).steps;
+  }
+
+  // Ohne Webserver (Datei direkt geöffnet) gibt es keinen Worker: Dann hier rechnen.
+  function dropWorker() {
+    worker = null;
+    for (const { q, resolve } of waiting.values()) resolve(thinkHere(q));
+    waiting.clear();
+  }
+  try {
+    worker = new Worker("js/worker.js");
+    worker.onmessage = ({ data }) => {
+      waiting.get(data.id)?.resolve(data.steps);
+      waiting.delete(data.id);
+    };
+    worker.onerror = dropWorker;
+  } catch { worker = null; }
+
+  function think(board, [d1, d2], level) {
+    const q = { id: ++nextId, board: Array.from(board), d1, d2, level };
+    if (!worker) return new Promise((done) => setTimeout(() => done(thinkHere(q)), 30));
+    return new Promise((resolve) => {
+      waiting.set(q.id, { q, resolve });
+      worker.postMessage(q);
+    });
+  }
+
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+  // ---------------------------------------------------------------- Brett zeichnen
+
+  const R = 33, COL = 70, TOP = 30, BOTTOM = 750, LEFT = 22, BAR_X = 442, RIGHT = 506, TRAY = 940;
+  const NS = "http://www.w3.org/2000/svg";
+  const el = (name, attrs, parent = svg) => {
+    const node = document.createElementNS(NS, name);
+    for (const k in attrs) node.setAttribute(k, attrs[k]);
+    parent.append(node);
+    return node;
+  };
+
+  /** Linke Kante eines Feldes. */
+  const colX = (p) => {
+    const c = p <= 12 ? 12 - p : p - 13;
+    return c < 6 ? LEFT + c * COL : RIGHT + (c - 6) * COL;
+  };
+
+  el("defs", {}).innerHTML = `
+    <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a452c"/><stop offset="1" stop-color="#4b2518"/></linearGradient>
+    <linearGradient id="felt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ecd7ab"/><stop offset="1" stop-color="#dcc08a"/></linearGradient>
+    <linearGradient id="light" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#ecd9b4"/></linearGradient>
+    <linearGradient id="dark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#55343f"/><stop offset="1" stop-color="#2a161e"/></linearGradient>`;
+  el("rect", { width: 1028, height: 780, rx: 20, fill: "url(#wood)" });
+  for (const x of [LEFT, RIGHT]) {
+    el("rect", { x: x - 3, y: TOP - 3, width: 426, height: 726, rx: 4, fill: "#3a1b11" });
+    el("rect", { x, y: TOP, width: 420, height: 720, fill: "url(#felt)" });
+  }
+  for (const y of [TOP, 400]) el("rect", { x: TRAY, y, width: 68, height: 350, rx: 6, fill: "#38190f" });
+  for (let p = 1; p <= 24; p++) {
+    const x = colX(p), low = p <= 12, base = low ? BOTTOM : TOP, tip = low ? 440 : 340;
+    el("path", { d: `M${x + 3} ${base}H${x + 67}L${x + 35} ${tip}Z`, fill: p % 2 ? "#1d6063" : "#c24a2e" });
+    el("text", { x: x + 35, y: low ? 772 : 22 }).textContent = p;
+  }
+
+  // Klickflächen: 1..24 Felder, 25 Bar, 0 Ablage
+  const hits = [];
+  for (let p = 0; p <= 25; p++) {
+    const box = p === 25 ? { x: BAR_X + 2, y: TOP, width: 60, height: 720 }
+      : p === 0 ? { x: TRAY, y: 400, width: 68, height: 350 }
+      : { x: colX(p), y: p <= 12 ? 400 : TOP, width: COL, height: 350 };
+    hits[p] = el("rect", { ...box, class: "hit", rx: 6 });
+    hits[p].addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      e.stopPropagation();
+      tap(p);
+    });
+  }
+
+  const checkerLayer = el("g", {});
+  const diceLayer = el("g", { "pointer-events": "none" });
+
+  const makeChecker = (side) => {
+    const g = el("g", { class: "checker" }, checkerLayer);
+    const [fill, rim, ring] = side === 0 ? ["url(#light)", "#a3875a", "#cfb98d"] : ["url(#dark)", "#170a10", "#7d5361"];
+    el("circle", { cx: 1, cy: 4, r: R - 1, fill: "#2a1208", "fill-opacity": .4 }, g);
+    el("circle", { r: R - 1.5, fill, stroke: rim, "stroke-width": 2 }, g);
+    el("circle", { r: 20, fill: "none", stroke: ring, "stroke-width": 3 }, g);
+    el("circle", { class: "halo", r: R - 3 }, g);
+    return g;
+  };
+  const pieces = [0, 1].map((side) => Array.from({ length: 15 }, () => makeChecker(side)));
+
+  // Stapel je Seite und Ort (Zählung des Menschen; Bar = 25, ausgewürfelt = 0)
+  let stacks = null;
+
+  function stacksFrom(board) {
+    const s = [{}, {}];
+    for (const side of [0, 1]) for (let p = 0; p <= 25; p++) s[side][p] = [];
+    const pool = pieces.map((list) => list.slice());
+    for (let p = 0; p <= 25; p++) {
+      const n = board[p];
+      if (n > 0) s[0][p] = pool[0].splice(0, n);
+      // Die Bar des Computers ist im Brett Index 0, hier ebenfalls 25.
+      if (n < 0) s[1][p === 0 ? 25 : p] = pool[1].splice(0, -n);
+    }
+    s[0][0] = pool[0];
+    s[1][0] = pool[1];
+    return s;
+  }
+
+  function place(node, x, y) { node.style.transform = `translate(${x}px, ${y}px)`; }
+
+  function layout() {
+    for (const side of [0, 1]) {
+      for (let p = 0; p <= 25; p++) {
+        const list = stacks[side][p];
+        const up = p === 0 || p === 25 ? side === 0 : p <= 12;
+        let x, gap;
+        if (p === 0) { x = TRAY + 34; gap = 19; }
+        else if (p === 25) { x = 474; gap = Math.min(50, 250 / Math.max(1, list.length - 1)); }
+        else { x = colX(p) + 35; gap = Math.min(66, 264 / Math.max(1, list.length - 1)); }
+        list.forEach((node, i) => {
+          const y = p === 25 ? (up ? 440 + i * gap : 340 - i * gap)
+            : up ? BOTTOM - R - 1 - i * gap : TOP + R + 1 + i * gap;
+          node.pos = [x, y];
+          if (!node.classList.contains("drag")) place(node, x, y);
+        });
+      }
+    }
+  }
+
+  /** Bewegt einen Stein; Orte in der Zählung des Menschen, Ziel 0 = ausgewürfelt. */
+  function slide(side, from, to, hit) {
+    const node = stacks[side][from].pop();
+    checkerLayer.append(node);
+    node.getBoundingClientRect();
+    if (hit) stacks[1 - side][25].push(stacks[1 - side][to].pop());
+    stacks[side][to].push(node);
+    layout();
+  }
+
+  const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+
+  /** dice: [{ value, side, used }] */
+  function drawDice(dice, thinking = false) {
+    diceLayer.replaceChildren();
+    for (const side of [0, 1]) {
+      const own = dice.filter((d) => d.side === side);
+      const mid = side === 0 ? RIGHT + 210 : LEFT + 210;
+      own.forEach((d, i) => {
+        const x = mid + (i - (own.length - 1) / 2) * 70;
+        const g = el("g", { class: "die" + (d.used ? " used" : "") + (thinking ? " thinking" : ""), transform: `translate(${x} 390)` }, diceLayer);
+        el("rect", { x: -27, y: -23, width: 56, height: 56, rx: 11, fill: "#2a1208", "fill-opacity": .4 }, g);
+        el("rect", { x: -28, y: -28, width: 56, height: 56, rx: 11, fill: side ? "url(#dark)" : "url(#light)", stroke: side ? "#170a10" : "#a3875a", "stroke-width": 2 }, g);
+        for (const k of PIPS[d.value]) {
+          el("circle", { cx: (k % 3 - 1) * 16, cy: (Math.floor(k / 3) - 1) * 16, r: 5.5, fill: side ? "#fbf1dc" : "#2a161e" }, g);
+        }
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------- Spielzustand
+
+  let board = BG.startBoard();
+  let phase = "over";      // roll | move | cpu | over
+  let dice = null;         // Wurf des laufenden Zuges [d1, d2]
+  let rest = [];           // noch nicht gesetzte Würfel
+  let turnStart = null;    // Brett zu Beginn des Zuges
+  let undoList = [];
+  let selected = null;     // gewähltes Feld
+  let gameLevel = 10;      // niedrigste Stufe, die in dieser Partie eingestellt war
+  let gameToken = 0;       // macht wartende Abläufe alter Partien ungültig
+  let tipping = false;
+  let marks = { tip: [], last: [] };
+
+  const say = (text) => { $("status").textContent = text; };
+  const saveGame = (turn) => store("game", turn === null ? null
+    : { board: Array.from(turnStart ?? board), turn, dice, level: gameLevel });
+
+  function describe(steps) {
+    return steps.map((s) => (s.from === 25 ? "Bar" : s.from) + "/" + (s.to === 0 ? "raus" : s.to) + (s.hit ? "*" : "")).join(", ");
+  }
+
+  /** Alle Ziele eines Steins, auch über mehrere Würfel hinweg: Map Ziel -> Schritte. */
+  function targetsFrom(from) {
+    const found = new Map();
+    if (phase !== "move") return found;
+    let layer = [{ b: board, dice: rest, at: from, path: [] }];
+    while (layer.length) {
+      const next = [];
+      for (const n of layer) {
+        for (const s of BG.legalSteps(n.b, n.dice).filter((s) => s.from === n.at).sort((x, y) => x.die - y.die)) {
+          const path = n.path.concat(s);
+          const old = found.get(s.to);
+          // Bei gleich langen Wegen den nehmen, der unterwegs schlägt.
+          const better = old && old.length === path.length && path.filter((q) => q.hit).length > old.filter((q) => q.hit).length;
+          if (!old || better) found.set(s.to, path);
+          if (s.to === 0) continue;
+          const b = Int8Array.from(n.b);
+          BG.applyStep(b, s.from, s.die);
+          const left = n.dice.slice();
+          left.splice(left.indexOf(s.die), 1);
+          next.push({ b, dice: left, at: s.to, path });
+        }
+      }
+      layer = next;
+    }
+    return found;
+  }
+
+  function refresh() {
+    const steps = phase === "move" ? BG.legalSteps(board, rest) : [];
+    const sources = new Set(steps.map((s) => s.from));
+    const targets = selected === null ? new Map() : targetsFrom(selected);
+    for (let p = 0; p <= 25; p++) {
+      const h = hits[p];
+      const can = sources.has(p), target = targets.has(p);
+      h.classList.toggle("can", can);
+      h.classList.toggle("target", target);
+      h.classList.toggle("tip", marks.tip.includes(p));
+      h.classList.toggle("last", marks.last.includes(p));
+      if (can || target) {
+        const name = p === 25 ? "Bar" : p === 0 ? "Auswürfeln" : "Feld " + p;
+        const count = p === 0 ? "" : ", " + (board[p] < 0 ? -board[p] + " vom Computer" : board[p] + " eigene");
+        h.setAttribute("tabindex", 0);
+        h.setAttribute("role", "button");
+        h.setAttribute("aria-label", name + count + (target ? ", mögliches Ziel" : ""));
+      } else for (const a of ["tabindex", "role", "aria-label"]) h.removeAttribute(a);
+    }
+    for (const node of pieces.flat()) node.classList.remove("movable", "selected");
+    for (const p of sources) stacks[0][p].at(-1)?.classList.add(p === selected ? "selected" : "movable");
+
+    $("undo").disabled = phase !== "move" || !undoList.length;
+    $("hint").disabled = phase !== "move" || tipping;
+    const main = $("main");
+    main.textContent = phase === "roll" ? "Würfeln" : phase === "over" ? "Neues Spiel" : phase === "cpu" ? "Computer ist dran" : "Zug beenden";
+    main.disabled = phase === "cpu" || (phase === "move" && steps.length > 0);
+
+    $("pipH").textContent = BG.pips(board);
+    $("pipC").textContent = BG.pips(BG.flip(board));
+    $("scoreH").textContent = stats.score[0];
+    $("scoreC").textContent = stats.score[1];
+    const w = stats.wins[settings.level] ?? [0, 0];
+    $("winH").textContent = w[0];
+    $("winC").textContent = w[1];
+    $("levelName").textContent = LEVEL_NAMES[settings.level - 1];
+  }
+
+  function showOwnDice() {
+    const left = rest.slice();
+    drawDice(BG.diceFor(...dice).map((value) => {
+      const i = left.indexOf(value);
+      if (i >= 0) left.splice(i, 1);
+      return { value, side: 0, used: i < 0 };
+    }));
+  }
+
+  // ---------------------------------------------------------------- Ablauf
+
+  async function newGame() {
+    const token = ++gameToken;
+    board = BG.startBoard();
+    stacks = stacksFrom(board);
+    layout();
+    turnStart = null; dice = null; rest = []; undoList = []; selected = null;
+    marks = { tip: [], last: [] };
+    gameLevel = settings.level;
+    phase = "cpu";
+    saveGame(null);
+    let a, b;
+    do { a = rollDie(); b = rollDie(); } while (a === b);
+    drawDice([{ value: a, side: 0 }, { value: b, side: 1 }]);
+    refresh();
+    $("main").textContent = "Wer beginnt?";
+    say(a > b ? `Du hast ${a}, der Computer ${b}: Du beginnst.` : `Du hast ${a}, der Computer ${b}: Der Computer beginnt.`);
+    dice = [a, b];
+    saveGame(a > b ? 0 : 1);
+    await sleep(1600);
+    if (token !== gameToken) return;
+    if (a > b) startMove([a, b]); else cpuTurn([a, b]);
+  }
+
+  function waitForRoll(text) {
+    phase = "roll";
+    dice = null;
+    turnStart = null;
+    undoList = [];
+    saveGame(0);
+    say(text);
+    refresh();
+    if (settings.auto) {
+      const token = gameToken;
+      sleep(700).then(() => { if (token === gameToken && phase === "roll") startMove([rollDie(), rollDie()]); });
+    }
+  }
+
+  async function startMove(roll) {
+    dice = roll;
+    rest = BG.diceFor(...roll);
+    turnStart = Int8Array.from(board);
+    undoList = [];
+    selected = null;
+    marks = { tip: [], last: [] };
+    phase = "move";
+    saveGame(0);
+    showOwnDice();
+    if (BG.legalSteps(board, rest).length) {
+      say(board[25] > 0 ? "Setze zuerst deinen Stein von der Bar ein." : "Du bist am Zug.");
+      refresh();
+      return;
+    }
+    phase = "cpu";
+    refresh();
+    say("Du kannst mit diesem Wurf nicht ziehen.");
+    const token = gameToken;
+    await sleep(1800);
+    if (token === gameToken) cpuTurn();
+  }
+
+  function playPath(path) {
+    for (const s of path) {
+      undoList.push({ board: Int8Array.from(board), rest: rest.slice(), stacks: stacks.map((side) => Object.fromEntries(Object.entries(side).map(([k, v]) => [k, v.slice()]))) });
+      BG.applyStep(board, s.from, s.die);
+      rest.splice(rest.indexOf(s.die), 1);
+      slide(0, s.from, s.to, s.hit);
+    }
+    selected = null;
+    marks.tip = [];
+    showOwnDice();
+    if (BG.result(board) !== 0) { finish(); return; }
+    say(BG.legalSteps(board, rest).length ? "Du bist am Zug."
+      : rest.length ? "Mehr geht nicht. Beende den Zug oder nimm ihn zurück." : "Beende den Zug oder nimm ihn zurück.");
+    refresh();
+  }
+
+  function undo() {
+    const last = undoList.pop();
+    if (!last || phase !== "move") return;
+    ({ board, rest, stacks } = last);
+    selected = null;
+    layout();
+    showOwnDice();
+    say("Du bist am Zug.");
+    refresh();
+  }
+
+  async function cpuTurn(roll = [rollDie(), rollDie()]) {
+    const token = gameToken;
+    phase = "cpu";
+    dice = roll;
+    turnStart = null;
+    undoList = [];
+    selected = null;
+    marks = { tip: [], last: [] };
+    saveGame(1);
+    const shown = BG.diceFor(...roll).map((value) => ({ value, side: 1 }));
+    drawDice(shown, true);
+    say("Der Computer überlegt …");
+    refresh();
+    const [steps] = await Promise.all([think(BG.flip(board), roll, settings.level), sleep(800)]);
+    if (token !== gameToken) return;
+    drawDice(shown);
+    const mirrored = steps.map((s) => ({ ...s, from: s.from === 25 ? 25 : 25 - s.from, to: s.to === 0 ? 0 : 25 - s.to }));
+    const view = BG.flip(board);
+    for (let i = 0; i < steps.length; i++) {
+      BG.applyStep(view, steps[i].from, steps[i].die);
+      board = BG.flip(view);
+      slide(1, mirrored[i].from, mirrored[i].to, steps[i].hit);
+      shown[i === 0 || shown.length === 4 ? shown.findIndex((d) => !d.used && d.value === steps[i].die) : shown.findIndex((d) => !d.used)].used = true;
+      drawDice(shown);
+      await sleep(480);
+      if (token !== gameToken) return;
+    }
+    if (BG.result(board) !== 0) { finish(); return; }
+    marks.last = mirrored.map((s) => s.to).filter((p) => p > 0);
+    waitForRoll(steps.length ? "Computer: " + describe(mirrored) + ". Du bist dran." : "Der Computer kann nicht ziehen. Du bist dran.");
+  }
+
+  function finish() {
+    const r = BG.result(board);
+    const points = Math.abs(r), winner = r > 0 ? 0 : 1;
+    phase = "over";
+    undoList = [];
+    saveGame(null);
+    stats.score[winner] += points;
+    (stats.wins[gameLevel] ??= [0, 0])[winner]++;
+    store("stats", stats);
+    const kind = ["", "", " mit Gammon", " mit Backgammon"][points];
+    say((winner === 0 ? "Du gewinnst" : "Der Computer gewinnt") + `${kind}: ${points} ${points === 1 ? "Punkt" : "Punkte"}.`);
+    refresh();
+  }
+
+  async function showTip() {
+    if (phase !== "move" || tipping) return;
+    tipping = true;
+    say("Einen Moment, der beste Zug wird gesucht …");
+    refresh();
+    const token = gameToken, start = turnStart;
+    const steps = await think(start, dice, 10);
+    tipping = false;
+    if (token === gameToken && start === turnStart && phase === "move") {
+      while (undoList.length) undo();
+      marks.tip = steps.flatMap((s) => [s.from, s.to]);
+      say("Tipp: " + describe(steps));
+    }
+    refresh();
+  }
+
+  function mainAction() {
+    if (phase === "roll") startMove([rollDie(), rollDie()]);
+    else if (phase === "over") newGame();
+    else if (phase === "move" && !BG.legalSteps(board, rest).length) cpuTurn();
+  }
+
+  // ---------------------------------------------------------------- Eingabe
+
+  function tap(p) {
+    if (phase !== "move") return;
+    if (selected !== null && p !== selected) {
+      const path = targetsFrom(selected).get(p);
+      if (path) { playPath(path); return; }
+    }
+    const can = BG.legalSteps(board, rest).some((s) => s.from === p);
+    selected = can && selected !== p ? p : null;
+    refresh();
+  }
+
+  const toBoard = (e) => new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+
+  function locate({ x, y }) {
+    if (x >= TRAY - 8) return 0;
+    if (x >= BAR_X && x < RIGHT) return 25;
+    const right = x >= RIGHT;
+    const c = Math.max(0, Math.min(5, Math.floor((x - (right ? RIGHT : LEFT)) / COL))) + (right ? 6 : 0);
+    return y > 390 ? 12 - c : 13 + c;
+  }
+
+  let drag = null;
+  svg.addEventListener("pointerdown", (e) => {
+    if (phase !== "move" || e.button !== 0 || drag) return;
+    const at = toBoard(e), p = locate(at);
+    const can = BG.legalSteps(board, rest).some((s) => s.from === p);
+    drag = { p, at, node: can ? stacks[0][p].at(-1) : null, moved: false, id: e.pointerId };
+    svg.setPointerCapture(e.pointerId);
+  });
+  svg.addEventListener("pointermove", (e) => {
+    if (!drag?.node || e.pointerId !== drag.id || phase !== "move") return;
+    const at = toBoard(e), dx = at.x - drag.at.x, dy = at.y - drag.at.y;
+    if (!drag.moved) {
+      if (Math.hypot(dx, dy) < 14) return;
+      drag.moved = true;
+      selected = drag.p;
+      checkerLayer.append(drag.node);
+      drag.node.classList.add("drag");
+      refresh();
+    }
+    place(drag.node, drag.node.pos[0] + dx, drag.node.pos[1] + dy);
+  });
+  function endDrag(e) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { p, node, moved } = drag;
+    drag = null;
+    if (!moved) { if (e.type === "pointerup") tap(p); return; }
+    node.classList.remove("drag");
+    const path = e.type === "pointerup" && phase === "move" ? targetsFrom(p).get(locate(toBoard(e))) : null;
+    if (path) { playPath(path); return; }
+    selected = null;
+    layout();
+    refresh();
+  }
+  svg.addEventListener("pointerup", endDrag);
+  svg.addEventListener("pointercancel", endDrag);
+
+  $("main").addEventListener("click", mainAction);
+  $("undo").addEventListener("click", undo);
+  $("hint").addEventListener("click", showTip);
+  $("rules").addEventListener("click", () => $("rulesDialog").showModal());
+
+  function ask(title, text, yes, action) {
+    $("askTitle").textContent = title;
+    $("askText").textContent = text;
+    $("askYes").textContent = yes;
+    const dialog = $("askDialog");
+    dialog.returnValue = "no";
+    dialog.onclose = () => { if (dialog.returnValue === "yes") action(); };
+    dialog.showModal();
+  }
+  $("new").addEventListener("click", () => {
+    if (phase === "over") newGame();
+    else ask("Neues Spiel beginnen?", "Die laufende Partie wird abgebrochen und nicht gewertet.", "Neues Spiel", newGame);
+  });
+  $("reset").addEventListener("click", () => ask("Punkte löschen?", "Punkte und Siege auf allen Stufen werden auf null gesetzt.", "Löschen", () => {
+    stats = { score: [0, 0], wins: {} };
+    store("stats", stats);
+    refresh();
+  }));
+
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || document.querySelector("dialog[open]")) return;
+    if (e.key === " " && !e.target.closest("button, input")) { e.preventDefault(); mainAction(); }
+    if (e.key.toLowerCase() === "z") undo();
+  });
+
+  document.querySelector(".scale").innerHTML = LEVEL_NAMES.map((name, i) =>
+    `<label><input type="radio" name="level" id="level${i + 1}" value="${i + 1}" aria-label="Stufe ${i + 1}: ${name}"><span>${i + 1}</span></label>`).join("");
+  $("level" + settings.level).checked = true;
+  $("levels").addEventListener("change", (e) => {
+    settings.level = Number(e.target.value);
+    gameLevel = Math.min(gameLevel, settings.level);
+    store("settings", settings);
+    refresh();
+  });
+  $("auto").checked = settings.auto;
+  $("auto").addEventListener("change", (e) => {
+    settings.auto = e.target.checked;
+    store("settings", settings);
+    if (settings.auto && phase === "roll") mainAction();
+  });
+
+  // ---------------------------------------------------------------- Start: Partie fortsetzen oder neu
+
+  const saved = load("game", null);
+  if (saved?.board?.length === 26) {
+    board = Int8Array.from(saved.board);
+    gameLevel = Math.min(saved.level, settings.level);
+    stacks = stacksFrom(board);
+    layout();
+    if (saved.turn === 1) cpuTurn(saved.dice ?? undefined);
+    else if (saved.dice) startMove(saved.dice);
+    else waitForRoll("Willkommen zurück. Du bist dran.");
+  } else newGame();
+}

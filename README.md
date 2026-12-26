@@ -1,0 +1,31 @@
+# Backgammon
+
+Backgammon im Browser gegen den Computer, mit zehn Schwierigkeitsstufen. Reines HTML, CSS und JavaScript: kein Build, keine fremden Bibliotheken, keine Cookies, keine Anfragen an andere Server. Spielstand und Punkte bleiben im Browser (`localStorage`).
+
+## Auf GitHub Pages veröffentlichen
+
+1. Öffentliches Repository anlegen und den Inhalt dieses Ordners auf den Zweig `main` hochladen.
+2. Auf GitHub: **Settings → Pages → Source: Deploy from a branch**, Zweig `main`, Ordner `/ (root)`, **Save**.
+3. Nach kurzer Zeit läuft das Spiel unter `https://<name>.github.io/<repository>/`.
+
+## Lokal ausprobieren
+
+`node tools/serve.js` starten und <http://localhost:8080> öffnen.
+
+## Aufbau
+
+| Datei | Inhalt |
+|---|---|
+| `js/engine.js` | Regeln, Zuggenerator, neuronales Netz, Stufen (`LEVELS`) |
+| `js/weights.js` | Gelernte Gewichte (von `tools/train.js` erzeugt) |
+| `js/worker.js` | Rechnet die Züge des Computers im Hintergrund |
+| `js/game.js` | Brett, Eingabe, Spielablauf |
+| `test/` | Regeltests: `node --test` |
+| `tools/train.js` | Lernt durch Spielen gegen sich selbst |
+| `tools/arena.js` | Lässt die Stufen gegeneinander spielen |
+
+## Schwierigkeit
+
+Alle Stufen nutzen dasselbe Netz. Die Stufen 1 bis 7 verschätzen sich absichtlich, immer weniger stark. Stufe 8 spielt ohne diese Fehler, Stufe 9 rechnet einen Wurf voraus, Stufe 10 zwei. Die Würfel sind für beide Seiten gleich zufällig.
+
+Der Verdopplungswürfel ist nicht enthalten.

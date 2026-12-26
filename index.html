@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Backgammon gegen den Computer</title>
+<meta name="description" content="Backgammon kostenlos im Browser gegen den Computer spielen, in zehn Schwierigkeitsstufen. Ohne Anmeldung.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12353a">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main>
+  <section class="table" aria-label="Spielbrett">
+    <svg id="board" viewBox="0 0 1028 780" role="group" aria-label="Backgammonbrett"></svg>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div class="actions">
+      <button id="undo" type="button">Zurück</button>
+      <button id="main" type="button" class="primary">Würfeln</button>
+      <button id="hint" type="button">Tipp</button>
+    </div>
+  </section>
+
+  <aside>
+    <h1>Backgammon</h1>
+
+    <fieldset id="levels">
+      <legend>Schwierigkeit</legend>
+      <div class="scale"></div>
+      <p id="levelName"></p>
+    </fieldset>
+
+    <table>
+      <thead><tr><td></td><th scope="col">Du</th><th scope="col">Computer</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Punkte</th><td id="scoreH">0</td><td id="scoreC">0</td></tr>
+        <tr><th scope="row">Augen bis ins Ziel</th><td id="pipH">167</td><td id="pipC">167</td></tr>
+        <tr><th scope="row">Siege auf dieser Stufe</th><td id="winH">0</td><td id="winC">0</td></tr>
+      </tbody>
+    </table>
+
+    <label class="check"><input id="auto" type="checkbox"> Automatisch würfeln</label>
+    <div class="links">
+      <button id="new" type="button">Neues Spiel</button>
+      <button id="rules" type="button">Regeln</button>
+      <button id="reset" type="button">Punkte löschen</button>
+    </div>
+  </aside>
+</main>
+
+<dialog id="askDialog" aria-labelledby="askTitle">
+  <h2 id="askTitle"></h2>
+  <p id="askText"></p>
+  <form method="dialog">
+    <button value="no" id="askNo">Abbrechen</button>
+    <button value="yes" id="askYes" class="primary"></button>
+  </form>
+</dialog>
+
+<dialog id="rulesDialog" aria-labelledby="rulesTitle">
+  <h2 id="rulesTitle">So wird gespielt</h2>
+  <p><b>Ziel:</b> Bringe alle 15 hellen Steine in dein Heimfeld unten rechts (Felder 1 bis 6) und würfle sie dann aus. Wer zuerst fertig ist, gewinnt.</p>
+  <p><b>Ziehen:</b> Deine Steine laufen von Feld 24 nach Feld 1. Jeder Würfel ist ein eigener Schritt, ein Pasch zählt vierfach. Felder mit zwei oder mehr gegnerischen Steinen sind gesperrt.</p>
+  <p><b>Schlagen:</b> Ein einzelner Stein kann geschlagen werden. Er landet auf der Bar in der Mitte und muss zuerst wieder ins Spiel, bevor andere Steine ziehen dürfen.</p>
+  <p><b>Zugpflicht:</b> Du musst so viele Würfel setzen wie möglich. Geht nur einer von beiden, dann den höheren. Das Spiel lässt nur erlaubte Züge zu.</p>
+  <p><b>Punkte:</b> Ein Sieg zählt 1 Punkt. Hat der Verlierer noch keinen Stein ausgewürfelt, sind es 2 (Gammon). Steht dabei noch einer auf der Bar oder im Heimfeld des Siegers, sind es 3 (Backgammon).</p>
+  <p><b>Bedienung:</b> Stein antippen und dann das Zielfeld, oder den Stein dorthin ziehen. Mit der Tastatur: Leertaste würfelt und beendet den Zug, Z nimmt zurück, Tab und Enter wählen Felder.</p>
+  <p><b>Faire Würfel:</b> Der Computer würfelt mit demselben Zufall wie du und kennt keine künftigen Würfe. Höhere Stufen denken nur besser.</p>
+  <form method="dialog"><button class="primary">Schließen</button></form>
+</dialog>
+
+<noscript>Für das Spiel muss JavaScript eingeschaltet sein.</noscript>
+<script src="js/engine.js"></script>
+<script src="js/weights.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
