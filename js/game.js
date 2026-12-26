@@ -5,7 +5,7 @@
   const svg = $("board");
 
   const LEVEL_NAMES = [
-    "Zieht fast zufällig", "Anfänger", "Lernt noch", "Gelegenheitsspieler", "Solide",
+    "Zieht fast zufällig", "Anfänger", "Fortgeschrittener Anfänger", "Gelegenheitsspieler", "Solide",
     "Geübt", "Stark", "Sehr stark", "Experte, rechnet voraus", "Meister, rechnet weit voraus",
   ];
 
