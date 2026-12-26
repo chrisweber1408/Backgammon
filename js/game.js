@@ -3,6 +3,11 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const svg = $("board");
+  const page = document.documentElement;
+  const phone = matchMedia("(max-width: 559px) and (orientation: portrait), (max-height: 480px) and (orientation: landscape)");
+  const portrait = matchMedia("(orientation: portrait)");
+  const roomy = matchMedia("(min-height: 800px)");
+  let tall = false;        // Handy im Hochformat: Brett um 90 Grad gedreht
 
   const LEVEL_NAMES = [
     "Zieht fast zufällig", "Anfänger", "Fortgeschrittener Anfänger", "Gelegenheitsspieler", "Solide",
@@ -78,7 +83,9 @@
 
   const R = 33, COL = 70, TOP = 30, BOTTOM = 750, LEFT = 22, BAR_X = 442, RIGHT = 506, TRAY = 940;
   const NS = "http://www.w3.org/2000/svg";
-  const el = (name, attrs, parent = svg) => {
+  // Alles liegt in einer Gruppe, die auf dem Handy im Hochformat gedreht wird.
+  let stage = svg;
+  const el = (name, attrs, parent = stage) => {
     const node = document.createElementNS(NS, name);
     for (const k in attrs) node.setAttribute(k, attrs[k]);
     parent.append(node);
@@ -91,6 +98,10 @@
     return c < 6 ? LEFT + c * COL : RIGHT + (c - 6) * COL;
   };
 
+  /** Gruppe an einer festen Stelle, deren Inhalt auch auf dem gedrehten Brett aufrecht steht (Klasse up). */
+  const upright = (parent, attrs = {}) => el("g", { class: "up" }, el("g", attrs, parent));
+
+  stage = el("g", {});
   el("defs", {}).innerHTML = `
     <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7a452c"/><stop offset="1" stop-color="#4b2518"/></linearGradient>
     <linearGradient id="felt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ecd7ab"/><stop offset="1" stop-color="#dcc08a"/></linearGradient>
@@ -105,7 +116,7 @@
   for (let p = 1; p <= 24; p++) {
     const x = colX(p), low = p <= 12, base = low ? BOTTOM : TOP, tip = low ? 440 : 340;
     el("path", { d: `M${x + 3} ${base}H${x + 67}L${x + 35} ${tip}Z`, fill: p % 2 ? "#1d6063" : "#c24a2e" });
-    el("text", { x: x + 35, y: low ? 772 : 22 }).textContent = p;
+    el("text", { class: "num", y: 7 }, upright(stage, { transform: `translate(${x + 35} ${low ? 765 : 15})` })).textContent = p;
   }
 
   // Zugrichtung für die leichten Stufen und zu zweit: Pfeile im Rahmen zwischen den Nummern.
@@ -130,8 +141,8 @@
     });
     el("rect", { x: TRAY + 2, y: 402, width: 64, height: 346, rx: 5 }, wayArrows);
   }
-  const wayGoal = el("text", { x: TRAY + 34 }, way);
-  wayGoal.textContent = "Ziel";
+  const wayGoal = el("g", {}, way);
+  el("text", { y: 8 }, upright(wayGoal)).textContent = "Ziel";
 
   // Klickflächen: 1..24 Felder, 25 Bar, 0 Ablage
   const hits = [];
@@ -153,13 +164,14 @@
   const diceLayer = el("g", { "pointer-events": "none" });
 
   const makeChecker = (side) => {
-    const g = el("g", { class: "checker " + (side === 0 ? "light" : "dark") }, checkerLayer);
+    const piece = el("g", { class: "checker " + (side === 0 ? "light" : "dark") }, checkerLayer);
+    const g = el("g", { class: "up" }, piece);
     const [fill, rim, ring] = side === 0 ? ["url(#light)", "#a3875a", "#cfb98d"] : ["url(#dark)", "#170a10", "#7d5361"];
     el("circle", { cx: 1, cy: 4, r: R - 1, fill: "#2a1208", "fill-opacity": .4 }, g);
     el("circle", { r: R - 1.5, fill, stroke: rim, "stroke-width": 2 }, g);
     el("circle", { r: 20, fill: "none", stroke: ring, "stroke-width": 3 }, g);
     el("circle", { class: "halo", r: R - 3 }, g);
-    return g;
+    return piece;
   };
   const pieces = [0, 1].map((side) => Array.from({ length: 15 }, () => makeChecker(side)));
 
@@ -234,7 +246,8 @@
       const mid = side === 0 ? RIGHT + 210 : LEFT + 210;
       own.forEach((d, i) => {
         const x = mid + (i - (own.length - 1) / 2) * 70;
-        const g = el("g", { class: "die" + (d.used ? " used" : "") + (thinking && !d.used ? " thinking" : "") + (d.value === null ? " ask" : ""), transform: `translate(${x} 390)` }, diceLayer);
+        const die = el("g", { class: "die" + (d.used ? " used" : "") + (thinking && !d.used ? " thinking" : "") + (d.value === null ? " ask" : ""), transform: `translate(${x} 390)` }, diceLayer);
+        const g = el("g", { class: "up" }, die);
         el("rect", { x: -27, y: -23, width: 56, height: 56, rx: 11, fill: "#2a1208", "fill-opacity": .4 }, g);
         el("rect", { x: -28, y: -28, width: 56, height: 56, rx: 11, fill: side ? "url(#dark)" : "url(#light)", stroke: side ? "#170a10" : "#a3875a", "stroke-width": 2 }, g);
         if (d.value === null) {
@@ -347,7 +360,7 @@
     const showWay = (settings.duo || settings.level <= HELP_LEVELS) && (phase === "start" || phase === "roll" || phase === "move");
     way.classList.toggle("on", showWay);
     wayArrows.setAttribute("transform", turn === 0 ? "" : "translate(0 780) scale(1 -1)");
-    wayGoal.setAttribute("y", turn === 0 ? 432 : 362);
+    wayGoal.setAttribute("transform", `translate(${TRAY + 34} ${turn === 0 ? 424 : 354})`);
     const main = $("main");
     // Auf dem Brett steht der Knopf nur, wenn er etwas tut; gewürfelt wird auf den Würfeln.
     main.hidden = phase === "cpu" || phase === "roll" || (phase === "move" && (gliding || steps.length > 0));
@@ -362,7 +375,7 @@
     const w = settings.duo ? stats.duo.wins : stats.wins[settings.level] ?? [0, 0];
     $("nameH").textContent = settings.duo ? SIDES[0] : "Du";
     $("nameC").textContent = settings.duo ? SIDES[1] : "Computer";
-    $("winLabel").textContent = settings.duo ? "Siege" : "Siege (Stufe)";
+    $("winLabel").textContent = settings.duo ? "Siege" : phone.matches ? `Siege (Stufe ${settings.level})` : "Siege (Stufe)";
     $("levels").hidden = settings.duo;
     $("mode").textContent = settings.duo ? "Gegen Computer" : "Zu zweit";
     $("winH").textContent = w[0];
@@ -615,7 +628,7 @@
     refresh();
   }
 
-  const toBoard = (e) => new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  const toBoard = (e) => new DOMPoint(e.clientX, e.clientY).matrixTransform(stage.getScreenCTM().inverse());
 
   function locate({ x, y }) {
     if (x >= TRAY - 8) return 0;
@@ -646,7 +659,8 @@
       refresh();
     }
     // Unter dem Finger wäre der Stein verdeckt, deshalb schwebt er etwas darüber.
-    place(drag.node, drag.node.pos[0] + dx, drag.node.pos[1] + dy - (e.pointerType === "touch" ? 48 : 0));
+    const lift = e.pointerType === "touch" ? 48 : 0;
+    place(drag.node, drag.node.pos[0] + dx - (tall ? lift : 0), drag.node.pos[1] + dy - (tall ? 0 : lift));
     markOver(locate(now));
   });
   function endDrag(e) {
@@ -796,9 +810,37 @@
     if (settings.auto && phase === "roll") mainAction();
   });
 
+  // ---------------------------------------------------------------- Handy-Ansicht
+
+  // Nur Handys: Tablets sind auch im Querformat höher und im Hochformat breiter.
+  const moving = ["levels", "score", "links", "menu"].map((id) => {
+    const home = document.createComment(id);
+    $(id).before(home);
+    return { node: $(id), home };
+  });
+
+  /** Räumt auf dem Handy alles Seltene ins Menü und dreht im Hochformat das Brett. */
+  function applyView() {
+    const isPhone = phone.matches;
+    tall = isPhone && portrait.matches;
+    page.classList.toggle("phone", isPhone);
+    page.classList.toggle("tall", tall);
+    svg.setAttribute("viewBox", tall ? "0 0 780 1028" : "0 0 1028 780");
+    stage.setAttribute("transform", tall ? "matrix(0 1 -1 0 780 0)" : "");
+    for (const { node, home } of moving) {
+      if (!isPhone || (node.id === "score" && (!tall || roomy.matches))) home.after(node);
+      else if (node.id === "menu") document.querySelector(".actions").append(node);
+      else $("phoneMenu").append(node);
+    }
+    refresh();
+  }
+  // Auf dem Handy liegen diese Knöpfe im Menü: nach der Wahl schließen (der Menü-Knopf selbst öffnet es).
+  $("links").addEventListener("click", (e) => {
+    if (e.target.closest("button") && e.target.id !== "menu") $("menuDialog").close();
+  });
+
   // ---------------------------------------------------------------- Vollbild und Installation
 
-  const page = document.documentElement;
   const enterFull = page.requestFullscreen ?? page.webkitRequestFullscreen;
   const exitFull = document.exitFullscreen ?? document.webkitExitFullscreen;
   const isFull = () => Boolean(document.fullscreenElement ?? document.webkitFullscreenElement);
@@ -860,4 +902,6 @@
     else waitForRoll(settings.duo ? SIDES[turn] + " ist dran." : "Du bist dran.");
   }
   showStart();
+  applyView();
+  for (const query of [phone, portrait, roomy]) query.addEventListener("change", applyView);
 }

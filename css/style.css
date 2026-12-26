@@ -192,7 +192,6 @@ dialog button:focus-visible { outline-color: #2b1b18; }
 @media (max-width: 559px) {
   main { padding-inline: 8px; padding-top: 8px; }
   aside { padding-inline: 8px; }
-  #board text { font-size: 25px; }
   #main { min-height: 40px; padding: 4px 14px; font-size: 16px; }
   #main[data-at="middle"] { min-height: 50px; padding-inline: 24px; font-size: 19px; }
 }
@@ -200,3 +199,45 @@ dialog button:focus-visible { outline-color: #2b1b18; }
   .checker { transition: none; }
   .die.thinking, .die.ask rect, .way path { animation: none; }
 }
+
+/* Handy: greift nur mit der Klasse "phone", die game.js bei Handy-Größen setzt */
+.tall .up { transform: rotate(-90deg); }
+#phoneMenu { display: grid; gap: 16px; }
+.phone #phoneMenu { margin-bottom: 14px; }
+.phone #phoneMenu #links { order: -1; }
+.phone main {
+  align-content: center; gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+.phone aside { gap: 8px; padding: 0; max-width: none; }
+.phone #status { min-height: 2.8em; font-size: 16px; }
+.phone .actions { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.phone .actions button { min-height: 48px; padding-inline: 4px; font-size: 16px; }
+.phone aside table { font-size: 15px; }
+.phone aside :is(th, td) { padding-block: 3px; }
+.phone #main { min-height: 42px; padding: 4px 16px; font-size: 16px; }
+.phone #main[data-at="middle"] { min-height: 52px; padding-inline: 26px; font-size: 20px; }
+.phone dialog { padding: 18px; }
+.phone dialog .scale span { color: var(--ink); }
+.phone dialog .scale input:checked + span { color: #2b1a05; }
+.phone dialog :is(#levelName, tbody th) { color: #6d5140; }
+.phone dialog :is(#score th, #score td) { border-color: #dcc9a3; }
+
+/* Hochformat: gedrehtes Brett, darunter Meldung und Knöpfe */
+.tall .table { max-width: calc((100dvh - 128px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .7588); }
+.tall #board { border-radius: 2.57% / 1.95%; }
+.tall #board .num { font-size: 21px; }
+.tall #board .way text { font-size: 20px; }
+/* Der Knopf liegt auf der Bar, neben geschlagenen Steinen */
+.tall #main[data-at="middle"] { top: 46.1%; left: 50%; }
+.tall #main[data-at="left"] { top: 46.1%; left: 20%; }
+.tall #main[data-at="right"] { top: 46.1%; left: 80%; }
+@media (min-height: 800px) {
+  .tall .table { max-width: calc((100dvh - 250px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .7588); }
+}
+
+/* Querformat: Brett links, schmale Leiste rechts */
+.phone:not(.tall) main { grid-template-columns: minmax(0, 1fr) 222px; column-gap: 12px; align-items: center; }
+.phone:not(.tall) .table { max-width: calc((100dvh - 16px) * 1.318); }
+.phone:not(.tall) #status { min-height: 4.2em; }
+.phone:not(.tall) #board .num { font-size: 22px; }

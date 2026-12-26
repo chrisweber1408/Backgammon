@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/style.css?v=9">
+<link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body>
 <main>
@@ -36,7 +36,7 @@
       <p id="levelName"></p>
     </fieldset>
 
-    <table>
+    <table id="score">
       <thead><tr><td></td><th scope="col" id="nameH">Du</th><th scope="col" id="nameC">Computer</th></tr></thead>
       <tbody>
         <tr><th scope="row">Punkte</th><td id="scoreH">0</td><td id="scoreC">0</td></tr>
@@ -45,7 +45,7 @@
       </tbody>
     </table>
 
-    <div class="links">
+    <div class="links" id="links">
       <button id="new" type="button">Neues Spiel</button>
       <button id="mode" type="button">Zu zweit</button>
       <button id="full" type="button" hidden>Vollbild</button>
@@ -56,6 +56,7 @@
 
 <dialog id="menuDialog" aria-labelledby="menuTitle">
   <h2 id="menuTitle">Menü</h2>
+  <div id="phoneMenu"></div>
   <div class="menu">
     <button id="history" type="button">Historie</button>
     <button id="rules" type="button">Regeln</button>
@@ -103,7 +104,7 @@
   <p><b>Zugpflicht:</b> Du musst so viele Würfel setzen wie möglich. Geht nur einer von beiden, dann den höheren. Das Spiel lässt nur erlaubte Züge zu.</p>
   <p><b>Punkte:</b> Ein Sieg zählt 1 Punkt. Hat der Verlierer noch keinen Stein ausgewürfelt, sind es 2 (Gammon). Steht dabei noch einer auf der Bar oder im Heimfeld des Siegers, sind es 3 (Backgammon).</p>
   <p><b>Zu zweit:</b> Zwei Spieler ziehen abwechselnd am selben Gerät. Hell läuft von 24 nach 1 und würfelt unten rechts aus, Dunkel läuft von 1 nach 24 und würfelt oben rechts aus. Die Partie gegen den Computer bleibt gespeichert, du kannst jederzeit wechseln.</p>
-  <p><b>Bedienung:</b> Stein antippen und dann das Zielfeld, oder den Stein dorthin ziehen. Zum Würfeln tippst du auf die Würfel. Sind alle Schritte gesetzt, beendest du den Zug mit dem Knopf auf dem Brett oder wieder mit den Würfeln. Mit der Tastatur: Leertaste würfelt und beendet den Zug, Z nimmt zurück, Tab und Enter wählen Felder.</p>
+  <p><b>Bedienung:</b> Stein antippen und dann das Zielfeld, oder den Stein dorthin ziehen. Auf dem Handy ist das Brett im Hochformat gedreht, dein Ziel ist dann unten links. Zum Würfeln tippst du auf die Würfel. Sind alle Schritte gesetzt, beendest du den Zug mit dem Knopf auf dem Brett oder wieder mit den Würfeln. Mit der Tastatur: Leertaste würfelt und beendet den Zug, Z nimmt zurück, Tab und Enter wählen Felder.</p>
   <p><b>Faire Würfel:</b> Der Computer würfelt mit demselben Zufall wie du und kennt keine künftigen Würfe. Höhere Stufen denken nur besser.</p>
   <form method="dialog"><button class="primary">Schließen</button></form>
 </dialog>
@@ -118,9 +119,9 @@
 </dialog>
 
 <noscript>Für das Spiel muss JavaScript eingeschaltet sein.</noscript>
-<script src="js/engine.js?v=9"></script>
-<script src="js/weights.js?v=9"></script>
-<script src="js/sound.js?v=9"></script>
-<script src="js/game.js?v=9"></script>
+<script src="js/engine.js?v=10"></script>
+<script src="js/weights.js?v=10"></script>
+<script src="js/sound.js?v=10"></script>
+<script src="js/game.js?v=10"></script>
 </body>
 </html>
