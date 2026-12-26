@@ -191,16 +191,24 @@
   const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 
   /** dice: [{ value, side, used }] */
+  let shownDice = [];
+
+  /** Ein Würfel ohne Wert (null) wartet darauf, angetippt zu werden. */
   function drawDice(dice, thinking = false) {
+    shownDice = dice;
     diceLayer.replaceChildren();
     for (const side of [0, 1]) {
       const own = dice.filter((d) => d.side === side);
       const mid = side === 0 ? RIGHT + 210 : LEFT + 210;
       own.forEach((d, i) => {
         const x = mid + (i - (own.length - 1) / 2) * 70;
-        const g = el("g", { class: "die" + (d.used ? " used" : "") + (thinking ? " thinking" : ""), transform: `translate(${x} 390)` }, diceLayer);
+        const g = el("g", { class: "die" + (d.used ? " used" : "") + (thinking && !d.used ? " thinking" : "") + (d.value === null ? " ask" : ""), transform: `translate(${x} 390)` }, diceLayer);
         el("rect", { x: -27, y: -23, width: 56, height: 56, rx: 11, fill: "#2a1208", "fill-opacity": .4 }, g);
         el("rect", { x: -28, y: -28, width: 56, height: 56, rx: 11, fill: side ? "url(#dark)" : "url(#light)", stroke: side ? "#170a10" : "#a3875a", "stroke-width": 2 }, g);
+        if (d.value === null) {
+          el("text", { y: 12 }, g).textContent = "?";
+          return;
+        }
         for (const k of PIPS[d.value]) {
           el("circle", { cx: (k % 3 - 1) * 16, cy: (Math.floor(k / 3) - 1) * 16, r: 5.5, fill: side ? "#fbf1dc" : "#2a161e" }, g);
         }
@@ -304,8 +312,10 @@
     $("undo").disabled = phase !== "move" || !undoList.length;
     $("hint").disabled = phase !== "move" || tipping;
     const main = $("main");
-    main.textContent = phase === "start" ? (saved ? "Weiterspielen" : "Spiel starten") : phase === "roll" ? (settings.duo ? SIDES[turn] + ": Würfeln" : "Würfeln") : phase === "over" ? "Neues Spiel" : phase === "cpu" ? (settings.duo ? "Moment …" : "Computer ist dran") : "Zug beenden";
-    main.disabled = phase === "cpu" || (phase === "move" && steps.length > 0);
+    // Auf dem Brett steht der Knopf nur, wenn er etwas tut; gewürfelt wird auf den Würfeln.
+    main.hidden = phase === "cpu" || phase === "roll" || (phase === "move" && steps.length > 0);
+    main.dataset.at = phase === "move" ? (turn === 0 ? "left" : "right") : "middle";
+    main.textContent = phase === "start" ? (saved ? "Weiterspielen" : "Spiel starten") : phase === "over" ? "Neues Spiel" : "Zug beenden";
 
     $("pipH").textContent = BG.pips(board);
     $("pipC").textContent = BG.pips(BG.flip(board));
@@ -351,7 +361,6 @@
     drawDice([{ value: a, side: 0 }, { value: b, side: 1 }]);
     turn = a > b ? 0 : 1;
     refresh();
-    $("main").textContent = "Wer beginnt?";
     if (settings.duo) say(`Hell hat ${a}, Dunkel ${b}: ${SIDES[turn]} beginnt.`);
     else say(a > b ? `Du hast ${a}, der Computer ${b}: Du beginnst.` : `Du hast ${a}, der Computer ${b}: Der Computer beginnt.`);
     dice = [a, b];
@@ -367,7 +376,18 @@
     turnStart = null;
     undoList = [];
     saveGame();
-    say(text);
+    say(text + (settings.auto ? "" : " Tippe auf die Würfel."));
+    // Der letzte Wurf des Gegners bleibt neben den eigenen Würfeln stehen.
+    const old = shownDice.filter((d) => d.side !== turn && d.value !== null).map((d) => ({ ...d, used: true }));
+    drawDice([...old, { value: null, side: turn }, { value: null, side: turn }]);
+    const button = diceLayer.querySelector(".ask");
+    for (const [k, v] of [["tabindex", 0], ["role", "button"], ["aria-label", "Würfeln"]]) button.setAttribute(k, v);
+    button.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      e.stopPropagation();
+      mainAction();
+    });
     refresh();
     if (settings.auto) {
       const token = gameToken;
@@ -576,9 +596,15 @@
   });
   function endDrag(e) {
     if (!drag || e.pointerId !== drag.id) return;
-    const { p, node, moved } = drag;
+    const { p, node, moved, start } = drag;
     drag = null;
-    if (!moved) { if (e.type === "pointerup") tap(p); return; }
+    if (!moved) { if (e.type !== "pointerup") return;
+      // Fertig gezogen? Dann beendet ein Tipp auf die Würfel in der Brettmitte den Zug.
+      const onDice = start.y > 355 && start.y < 425 && start.x < TRAY && start.x > LEFT;
+      if (phase === "move" && onDice && !ownSteps().length) mainAction();
+      else tap(p);
+      return;
+    }
     node.classList.remove("drag");
     markOver(-1);
     const path = e.type === "pointerup" && phase === "move" ? targetsFrom(p).get(locate(toBoard(e))) : null;
@@ -593,6 +619,7 @@
   $("main").addEventListener("click", mainAction);
   $("undo").addEventListener("click", undo);
   $("hint").addEventListener("click", showTip);
+  $("menu").addEventListener("click", () => $("menuDialog").showModal());
   $("rules").addEventListener("click", () => $("rulesDialog").showModal());
 
   function ask(title, text, yes, action) {
