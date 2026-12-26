@@ -116,6 +116,7 @@
   }
 
   const checkerLayer = el("g", {});
+  const landingLayer = el("g", { "pointer-events": "none" });
   const diceLayer = el("g", { "pointer-events": "none" });
 
   const makeChecker = (side) => {
@@ -149,18 +150,23 @@
 
   function place(node, x, y) { node.style.transform = `translate(${x}px, ${y}px)`; }
 
+  /** Mitte des Steins Nummer i in einem Stapel aus n Steinen. */
+  function spot(side, p, i, n) {
+    const up = p === 0 || p === 25 ? side === 0 : p <= 12;
+    let x, gap;
+    if (p === 0) { x = TRAY + 34; gap = 19; }
+    else if (p === 25) { x = 474; gap = Math.min(50, 250 / Math.max(1, n - 1)); }
+    else { x = colX(p) + 35; gap = Math.min(66, 264 / Math.max(1, n - 1)); }
+    if (p === 25) return [x, up ? 440 + i * gap : 340 - i * gap];
+    return [x, up ? BOTTOM - R - 1 - i * gap : TOP + R + 1 + i * gap];
+  }
+
   function layout() {
     for (const side of [0, 1]) {
       for (let p = 0; p <= 25; p++) {
         const list = stacks[side][p];
-        const up = p === 0 || p === 25 ? side === 0 : p <= 12;
-        let x, gap;
-        if (p === 0) { x = TRAY + 34; gap = 19; }
-        else if (p === 25) { x = 474; gap = Math.min(50, 250 / Math.max(1, list.length - 1)); }
-        else { x = colX(p) + 35; gap = Math.min(66, 264 / Math.max(1, list.length - 1)); }
         list.forEach((node, i) => {
-          const y = p === 25 ? (up ? 440 + i * gap : 340 - i * gap)
-            : up ? BOTTOM - R - 1 - i * gap : TOP + R + 1 + i * gap;
+          const [x, y] = spot(side, p, i, list.length);
           node.pos = [x, y];
           if (!node.classList.contains("drag")) place(node, x, y);
         });
@@ -176,6 +182,7 @@
     if (hit) stacks[1 - side][25].push(stacks[1 - side][to].pop());
     stacks[side][to].push(node);
     layout();
+    return node;
   }
 
   const PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
@@ -257,7 +264,6 @@
       h.classList.toggle("can", can);
       h.classList.toggle("target", target);
       h.classList.toggle("tip", marks.tip.includes(p));
-      h.classList.toggle("last", marks.last.includes(p));
       if (can || target) {
         const name = p === 25 ? "Bar" : p === 0 ? "Auswürfeln" : "Feld " + p;
         const count = p === 0 ? "" : ", " + (board[p] < 0 ? -board[p] + " vom Computer" : board[p] + " eigene");
@@ -266,7 +272,16 @@
         h.setAttribute("aria-label", name + count + (target ? ", mögliches Ziel" : ""));
       } else for (const a of ["tabindex", "role", "aria-label"]) h.removeAttribute(a);
     }
-    for (const node of pieces.flat()) node.classList.remove("movable", "selected");
+    for (const node of pieces.flat()) {
+      node.classList.remove("movable", "selected");
+      node.classList.toggle("moved", marks.last.includes(node));
+    }
+    landingLayer.replaceChildren();
+    for (const p of targets.keys()) {
+      const n = stacks[0][p].length;
+      const [cx, cy] = spot(0, p, n, n + 1);
+      el("circle", { class: "landing", cx, cy, r: R - 6 }, landingLayer);
+    }
     for (const p of sources) stacks[0][p].at(-1)?.classList.add(p === selected ? "selected" : "movable");
 
     $("undo").disabled = phase !== "move" || !undoList.length;
@@ -401,17 +416,18 @@
     drawDice(shown);
     const mirrored = steps.map((s) => ({ ...s, from: s.from === 25 ? 25 : 25 - s.from, to: s.to === 0 ? 0 : 25 - s.to }));
     const view = BG.flip(board);
+    const moved = [];
     for (let i = 0; i < steps.length; i++) {
       BG.applyStep(view, steps[i].from, steps[i].die);
       board = BG.flip(view);
-      slide(1, mirrored[i].from, mirrored[i].to, steps[i].hit);
+      moved.push(slide(1, mirrored[i].from, mirrored[i].to, steps[i].hit));
       shown[i === 0 || shown.length === 4 ? shown.findIndex((d) => !d.used && d.value === steps[i].die) : shown.findIndex((d) => !d.used)].used = true;
       drawDice(shown);
       await sleep(480);
       if (token !== gameToken) return;
     }
     if (BG.result(board) !== 0) { finish(); return; }
-    marks.last = mirrored.map((s) => s.to).filter((p) => p > 0);
+    marks.last = moved;
     waitForRoll(steps.length ? "Computer: " + describe(mirrored) + ". Du bist dran." : "Der Computer kann nicht ziehen. Du bist dran.");
   }
 
