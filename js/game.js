@@ -211,8 +211,9 @@
   // ---------------------------------------------------------------- Spielzustand
 
   let board = BG.startBoard();
+  let saved = null;        // gespeicherte Partie, die auf „Weiterspielen“ wartet
   let turn = 0;            // 0 = Hell (unten), 1 = Dunkel (oben)
-  let phase = "over";      // roll | move | cpu | over
+  let phase = "over";      // start | roll | move | cpu | over
   let dice = null;         // Wurf des laufenden Zuges [d1, d2]
   let rest = [];           // noch nicht gesetzte Würfel
   let turnStart = null;    // Brett zu Beginn des Zuges
@@ -303,7 +304,7 @@
     $("undo").disabled = phase !== "move" || !undoList.length;
     $("hint").disabled = phase !== "move" || tipping;
     const main = $("main");
-    main.textContent = phase === "roll" ? (settings.duo ? SIDES[turn] + ": Würfeln" : "Würfeln") : phase === "over" ? "Neues Spiel" : phase === "cpu" ? (settings.duo ? "Moment …" : "Computer ist dran") : "Zug beenden";
+    main.textContent = phase === "start" ? (saved ? "Weiterspielen" : "Spiel starten") : phase === "roll" ? (settings.duo ? SIDES[turn] + ": Würfeln" : "Würfeln") : phase === "over" ? "Neues Spiel" : phase === "cpu" ? (settings.duo ? "Moment …" : "Computer ist dran") : "Zug beenden";
     main.disabled = phase === "cpu" || (phase === "move" && steps.length > 0);
 
     $("pipH").textContent = BG.pips(board);
@@ -335,6 +336,7 @@
 
   async function newGame() {
     const token = ++gameToken;
+    saved = null;
     board = BG.startBoard();
     stacks = stacksFrom(board);
     layout();
@@ -519,6 +521,7 @@
 
   function mainAction() {
     if (phase === "roll") startMove([rollDie(), rollDie()]);
+    else if (phase === "start") begin();
     else if (phase === "over") newGame();
     else if (phase === "move" && !ownSteps().length) endTurn();
   }
@@ -602,7 +605,7 @@
     dialog.showModal();
   }
   $("new").addEventListener("click", () => {
-    if (phase === "over") newGame();
+    if (phase === "over" || (phase === "start" && !saved)) newGame();
     else ask("Neues Spiel beginnen?", "Die laufende Partie wird abgebrochen und nicht gewertet.", "Neues Spiel", newGame);
   });
   $("reset").addEventListener("click", () => ask("Historie und Punkte löschen?", "Alle gespielten Partien, Punkte und Siege werden gelöscht, gegen den Computer und zu zweit. Die laufende Partie bleibt.", "Löschen", () => {
@@ -676,7 +679,7 @@
   $("mode").addEventListener("click", () => {
     settings.duo = !settings.duo;
     store("settings", settings);
-    resume();
+    showStart();
   });
 
   $("auto").checked = settings.auto;
@@ -720,22 +723,33 @@
 
   // ---------------------------------------------------------------- Start: Partie fortsetzen oder neu
 
-  function resume() {
-    const saved = load(gameKey(), null);
-    if (saved?.board?.length !== 26) { newGame(); return; }
+  /** Zeigt das Brett und wartet, bis jemand auf „Spiel starten“ oder „Weiterspielen“ drückt. */
+  function showStart() {
     gameToken++;
-    board = Int8Array.from(saved.board);
-    turn = saved.turn;
+    saved = load(gameKey(), null);
+    if (saved?.board?.length !== 26) saved = null;
+    phase = "start";
+    board = saved ? Int8Array.from(saved.board) : BG.startBoard();
+    turn = saved?.turn ?? 0;
     turnStart = null; dice = null; rest = []; undoList = []; selected = null; moved = [];
     marks = { tip: [], last: [] };
-    gameLevel = Math.min(saved.level, settings.level);
-    log = saved.log ?? [];
+    gameLevel = Math.min(saved?.level ?? 10, settings.level);
+    log = saved?.log ?? [];
     stacks = stacksFrom(board);
     layout();
     drawDice([]);
-    if (turn === 1 && !settings.duo) cpuTurn(saved.dice ?? undefined);
-    else if (saved.dice) startMove(saved.dice);
-    else waitForRoll(settings.duo ? SIDES[turn] + " ist dran." : "Willkommen zurück. Du bist dran.");
+    const mode = settings.duo ? "Zu zweit" : "Gegen den Computer";
+    say(saved ? mode + (settings.duo ? ": Eure" : ": Deine") + " Partie wartet." : mode + ": Bereit, wenn " + (settings.duo ? "ihr es seid." : "du es bist."));
+    refresh();
   }
-  resume();
+
+  function begin() {
+    if (!saved) { newGame(); return; }
+    const { dice: roll } = saved;
+    saved = null;
+    if (turn === 1 && !settings.duo) cpuTurn(roll ?? undefined);
+    else if (roll) startMove(roll);
+    else waitForRoll(settings.duo ? SIDES[turn] + " ist dran." : "Du bist dran.");
+  }
+  showStart();
 }
