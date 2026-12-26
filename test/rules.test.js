@@ -23,7 +23,7 @@ function reference(b, dice) {
         const n = Int8Array.from(cur);
         n[f]--;
         if (t >= 1) {
-          if (cur[t] < -1) continue;
+          if (cur[t] < -1 || cur[t] >= 5) continue;
           if (cur[t] === -1) { n[t] = 1; n[0]--; } else n[t]++;
         } else {
           if (far > 6) continue;
@@ -105,6 +105,15 @@ test("Geht nur ein Würfel, muss es der höhere sein", () => {
   const b = board({ 24: 1, 13: -2 });
   const steps = BG.legalSteps(b, [6, 5]);
   assert.deepEqual(steps.map((s) => s.die), [6]);
+});
+
+test("Höchstens fünf Steine auf einem Feld", () => {
+  const b = BG.startBoard();
+  assert.ok(!BG.legalSteps(b, [2, 1]).some((s) => s.to === 6 || s.to === 13));
+  // Beim Pasch darf erst Platz gemacht und dann nachgerückt werden.
+  const full = board({ 8: 1, 6: 5, 24: -2 });
+  assert.ok(BG.generatePlays(full, 2, 2).some((p) => p.board[8] === 0 && p.board[6] <= 5));
+  assert.ok(BG.generatePlays(full, 2, 2).every((p) => p.board.every((c) => c <= 5)));
 });
 
 test("Auswürfeln: hoher Wurf nimmt den hintersten Stein", () => {

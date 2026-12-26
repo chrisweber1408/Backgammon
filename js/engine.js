@@ -17,6 +17,8 @@
 
   const BAR = 25;
   const OPP_BAR = 0;
+  /** Hausregel: höchstens so viele eigene Steine auf einem Feld. */
+  const MAX_STACK = 5;
 
   // ---------------------------------------------------------------- Brett
 
@@ -81,7 +83,7 @@
     if (b[from] <= 0) return false;
     if (high === BAR && from !== BAR) return false;
     const to = from - die;
-    if (to > 0) return b[to] >= -1;
+    if (to > 0) return b[to] >= -1 && b[to] < MAX_STACK;
     return high <= 6 && (to === 0 || from === high);
   }
 
@@ -190,6 +192,8 @@
     let bestLen = 0;
     const seen = new Set();
     const stack = [];
+    // Beim Pasch führen viele Reihenfolgen zur selben Zwischenstellung.
+    const visited = [null, null, new Set(), new Set()];
 
     function record() {
       const len = stack.length;
@@ -201,18 +205,22 @@
       plays.push({ board: Int8Array.from(b), steps: stack.slice() });
     }
 
-    function walk(order, depth, maxFrom) {
+    function walk(order, depth) {
+      if (d1 === d2 && depth > 1 && depth < 4) {
+        const h = hashOf(b);
+        if (visited[depth].has(h)) return;
+        visited[depth].add(h);
+      }
       let moved = false;
       if (depth < order.length) {
         const die = order[depth];
         const high = highest(b);
-        for (let from = Math.min(high, maxFrom); from > 0; from--) {
+        for (let from = high; from > 0; from--) {
           if (!canStep(b, from, die, high)) continue;
           moved = true;
           const hit = applyStep(b, from, die);
           stack.push({ from, to: Math.max(0, from - die), die, hit });
-          // Beim Pasch genügt die Reihenfolge von hinten nach vorn.
-          walk(order, depth + 1, d1 === d2 ? from : BAR);
+          walk(order, depth + 1);
           stack.pop();
           undoStep(b, from, die, hit);
         }
@@ -221,12 +229,12 @@
     }
 
     if (d1 === d2) {
-      walk([d1, d1, d1, d1], 0, BAR);
+      walk([d1, d1, d1, d1], 0);
     } else {
       const hi = Math.max(d1, d2);
       const lo = Math.min(d1, d2);
-      walk([hi, lo], 0, BAR);
-      walk([lo, hi], 0, BAR);
+      walk([hi, lo], 0);
+      walk([lo, hi], 0);
       if (bestLen === 1) {
         const larger = plays.filter((p) => p.steps[0].die === hi);
         if (larger.length) plays = larger;
@@ -425,7 +433,7 @@
   }
 
   return {
-    BAR, OPP_BAR, INPUTS, OUTPUTS, LEVELS, ROLLS, Net,
+    BAR, OPP_BAR, MAX_STACK, INPUTS, OUTPUTS, LEVELS, ROLLS, Net,
     startBoard, flip, borneOff, oppBorneOff, pips, result,
     canStep, applyStep, legalSteps, diceFor, generatePlays,
     unpackNet, deepEquity, choosePlay,

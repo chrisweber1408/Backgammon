@@ -29,4 +29,6 @@ Backgammon im Browser gegen den Computer, mit zehn Schwierigkeitsstufen. Optimie
 
 Alle Stufen nutzen dasselbe Netz. Die Stufen 1 bis 7 verschätzen sich absichtlich, immer weniger stark. Stufe 8 spielt ohne diese Fehler, Stufe 9 rechnet einen Wurf voraus, Stufe 10 zwei. Die Würfel sind für beide Seiten gleich zufällig.
 
+Hausregel: Auf einem Feld dürfen höchstens fünf eigene Steine stehen (`MAX_STACK` in `js/engine.js`).
+
 Der Verdopplungswürfel ist nicht enthalten.
