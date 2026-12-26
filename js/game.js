@@ -208,9 +208,9 @@
   }
 
   /** Bewegt einen Stein; Orte in der Zählung des Menschen, Ziel 0 = ausgewürfelt. */
-  function slide(side, from, to, hit, delay = 0) {
+  function slide(side, from, to, hit) {
     // Der Klang kommt, wenn der Stein aufsetzt.
-    Sound.play(hit ? "hit" : to === 0 ? "off" : "place", 0.2 + delay);
+    Sound.play(hit ? "hit" : to === 0 ? "off" : "place", 0.2);
     const node = stacks[side][from].pop();
     checkerLayer.append(node);
     node.getBoundingClientRect();
@@ -262,6 +262,7 @@
   let gameLevel = 10;      // niedrigste Stufe, die in dieser Partie eingestellt war
   let gameToken = 0;       // macht wartende Abläufe alter Partien ungültig
   let tipping = false;
+  let gliding = false;     // ein Zug über mehrere Würfel läuft gerade Schritt für Schritt
   let log = [];            // Züge der Partie: [Seite, Wurf, Text]
   let moved = [];          // Steine, die in diesem Zug gezogen wurden
   let marks = { tip: [], last: [] };
@@ -311,7 +312,7 @@
   }
 
   function refresh() {
-    const steps = phase === "move" ? ownSteps() : [];
+    const steps = phase === "move" && !gliding ? ownSteps() : [];
     const sources = new Set(steps.map((s) => at(s.from)));
     hits[0].setAttribute("y", turn === 0 ? 400 : TOP);
     const targets = selected === null ? new Map() : targetsFrom(selected);
@@ -341,15 +342,15 @@
     }
     for (const p of sources) stacks[turn][p].at(-1)?.classList.add(p === selected ? "selected" : "movable");
 
-    $("undo").disabled = phase !== "move" || !undoList.length;
-    $("hint").disabled = phase !== "move" || tipping;
+    $("undo").disabled = phase !== "move" || gliding || !undoList.length;
+    $("hint").disabled = phase !== "move" || gliding || tipping;
     const showWay = (settings.duo || settings.level <= HELP_LEVELS) && (phase === "start" || phase === "roll" || phase === "move");
     way.classList.toggle("on", showWay);
     wayArrows.setAttribute("transform", turn === 0 ? "" : "translate(0 780) scale(1 -1)");
     wayGoal.setAttribute("y", turn === 0 ? 432 : 362);
     const main = $("main");
     // Auf dem Brett steht der Knopf nur, wenn er etwas tut; gewürfelt wird auf den Würfeln.
-    main.hidden = phase === "cpu" || phase === "roll" || (phase === "move" && steps.length > 0);
+    main.hidden = phase === "cpu" || phase === "roll" || (phase === "move" && (gliding || steps.length > 0));
     main.dataset.at = phase === "move" ? (turn === 0 ? "left" : "right") : "middle";
     main.textContent = phase === "start" ? (saved ? "Weiterspielen" : "Spiel starten") : phase === "over" ? "Neues Spiel" : "Zug beenden";
 
@@ -382,6 +383,7 @@
 
   async function newGame() {
     const token = ++gameToken;
+    gliding = false;
     saved = null;
     board = BG.startBoard();
     stacks = stacksFrom(board);
@@ -472,17 +474,29 @@
     waitForRoll(SIDES[turn] + " ist dran.");
   }
 
-  function playPath(path) {
+  /** Setzt die Schritte nacheinander, damit jeder Würfel zu sehen ist (instant: ohne Pausen). */
+  async function playPath(path, instant = false) {
+    const token = gameToken;
+    selected = null;
+    marks.tip = [];
+    if (path.length > 1 && !instant) {
+      gliding = true;
+      refresh();
+    }
     for (const [i, s] of path.entries()) {
+      if (i > 0 && !instant) {
+        showOwnDice();
+        await sleep(360);
+        if (token !== gameToken) return;
+      }
       undoList.push({ step: { ...s, from: at(s.from), to: at(s.to) }, board: Int8Array.from(board), rest: rest.slice(), stacks: stacks.map((side) => Object.fromEntries(Object.entries(side).map(([k, v]) => [k, v.slice()]))) });
       const view = viewOf(board);
       BG.applyStep(view, s.from, s.die);
       board = viewOf(view);
       rest.splice(rest.indexOf(s.die), 1);
-      moved.push(slide(turn, at(s.from), at(s.to), s.hit, i * 0.12));
+      moved.push(slide(turn, at(s.from), at(s.to), s.hit));
     }
-    selected = null;
-    marks.tip = [];
+    gliding = false;
     showOwnDice();
     if (BG.result(board) !== 0) { logTurn(undoList.map((u) => u.step)); finish(); return; }
     if (ownSteps().length) sayTurn();
@@ -491,6 +505,7 @@
   }
 
   function undo() {
+    if (gliding) return;
     const last = undoList.pop();
     if (!last || phase !== "move") return;
     ({ board, rest, stacks } = last);
@@ -562,14 +577,14 @@
   }
 
   async function showTip() {
-    if (phase !== "move" || tipping) return;
+    if (phase !== "move" || gliding || tipping) return;
     tipping = true;
     say("Einen Moment, der beste Zug wird gesucht …");
     refresh();
     const token = gameToken, start = turnStart;
     const steps = await think(viewOf(start), dice, 10);
     tipping = false;
-    if (token === gameToken && start === turnStart && phase === "move") {
+    if (token === gameToken && start === turnStart && phase === "move" && !gliding) {
       while (undoList.length) undo();
       const shown = steps.map((s) => ({ ...s, from: at(s.from), to: at(s.to) }));
       marks.tip = shown.flatMap((s) => [s.from, s.to]);
@@ -579,6 +594,7 @@
   }
 
   function mainAction() {
+    if (gliding) return;
     if (phase === "roll") startMove(rollDice());
     else if (phase === "start") begin();
     else if (phase === "over") newGame();
@@ -589,7 +605,7 @@
 
   function tap(p) {
     if (phase === "roll") { mainAction(); return; }
-    if (phase !== "move") return;
+    if (phase !== "move" || gliding) return;
     if (selected !== null && p !== selected) {
       const path = targetsFrom(selected).get(p);
       if (path) { playPath(path); return; }
@@ -612,7 +628,7 @@
   let drag = null;
   const markOver = (p) => hits.forEach((h, i) => h.classList.toggle("over", i === p));
   svg.addEventListener("pointerdown", (e) => {
-    if ((phase !== "move" && phase !== "roll") || e.button !== 0 || drag) return;
+    if ((phase !== "move" && phase !== "roll") || e.button !== 0 || drag || gliding) return;
     const start = toBoard(e), p = locate(start);
     const can = phase === "move" && ownSteps().some((s) => at(s.from) === p);
     drag = { p, start, node: can ? stacks[turn][p].at(-1) : null, moved: false, id: e.pointerId };
@@ -647,7 +663,8 @@
     node.classList.remove("drag");
     markOver(-1);
     const path = e.type === "pointerup" && phase === "move" ? targetsFrom(p).get(locate(toBoard(e))) : null;
-    if (path) { playPath(path); return; }
+    // Beim Ziehen hat die Hand den Weg schon gezeigt, der Stein bleibt gleich am Ziel.
+    if (path) { playPath(path, true); return; }
     selected = null;
     layout();
     refresh();
@@ -816,6 +833,7 @@
   /** Zeigt das Brett und wartet, bis jemand auf „Spiel starten“ oder „Weiterspielen“ drückt. */
   function showStart() {
     gameToken++;
+    gliding = false;
     saved = load(gameKey(), null);
     if (saved?.board?.length !== 26) saved = null;
     phase = "start";
