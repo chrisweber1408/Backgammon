@@ -108,11 +108,30 @@
     el("text", { x: x + 35, y: low ? 772 : 22 }).textContent = p;
   }
 
-  // Zugrichtung des Menschen für die leichten Stufen: oben nach links, unten nach rechts
+  // Zugrichtung für die leichten Stufen und zu zweit: Pfeile im Rahmen zwischen den Nummern.
+  // Gezeichnet für Hell (oben nach links, unten nach rechts), für Dunkel wird gespiegelt.
   const HELP_LEVELS = 3;
   const way = el("g", { class: "way" });
-  el("path", { d: "M916 373H62a17 17 0 0 0 0 34H894" }, way);
-  el("path", { class: "head", d: "M890 393L918 407L890 421Z" }, way);
+  const wayArrows = el("g", {}, way);
+  {
+    const xs = [];
+    for (const left of [LEFT, RIGHT]) for (let k = 1; k < 6; k++) xs.push(left + k * COL);
+    xs.push(474);
+    xs.sort((a, b) => a - b);
+    const spots = [
+      ...xs.slice().reverse().map((x) => [x, 14, 180]),
+      ...[200, 390, 580].map((y) => [10, y, 90]),
+      ...xs.map((x) => [x, 766, 0]),
+    ];
+    spots.forEach(([x, y, turned], i) => {
+      const arrow = el("path", { d: "M-17-3H2V-9L18 0L2 9V3H-17Z", transform: `translate(${x} ${y}) rotate(${turned})` }, wayArrows);
+      // Ein Lichtlauf wandert in Zugrichtung über die Pfeile.
+      arrow.style.animationDelay = (i - spots.length) * 0.1 + "s";
+    });
+    el("rect", { x: TRAY + 2, y: 402, width: 64, height: 346, rx: 5 }, wayArrows);
+  }
+  const wayGoal = el("text", { x: TRAY + 34 }, way);
+  wayGoal.textContent = "Ziel";
 
   // Klickflächen: 1..24 Felder, 25 Bar, 0 Ablage
   const hits = [];
@@ -324,8 +343,10 @@
 
     $("undo").disabled = phase !== "move" || !undoList.length;
     $("hint").disabled = phase !== "move" || tipping;
-    const showWay = !settings.duo && settings.level <= HELP_LEVELS && (phase === "start" || phase === "roll" || phase === "move");
+    const showWay = (settings.duo || settings.level <= HELP_LEVELS) && (phase === "start" || phase === "roll" || phase === "move");
     way.classList.toggle("on", showWay);
+    wayArrows.setAttribute("transform", turn === 0 ? "" : "translate(0 780) scale(1 -1)");
+    wayGoal.setAttribute("y", turn === 0 ? 432 : 362);
     const main = $("main");
     // Auf dem Brett steht der Knopf nur, wenn er etwas tut; gewürfelt wird auf den Würfeln.
     main.hidden = phase === "cpu" || phase === "roll" || (phase === "move" && steps.length > 0);

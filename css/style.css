@@ -44,7 +44,7 @@ main {
 #board {
   display: block; width: 100%; height: auto;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
-  filter: drop-shadow(0 14px 18px #061a1d);
+  border-radius: 1.95% / 2.57%; box-shadow: 0 12px 26px #061a1d;
 }
 #board text { font: 600 19px/1 "Segoe UI", system-ui, sans-serif; fill: #e9c9a4; text-anchor: middle; }
 .checker { transition: transform .32s cubic-bezier(.3, .1, .2, 1); pointer-events: none; }
@@ -55,11 +55,13 @@ main {
 .checker.moved .halo { stroke: #ffc62e; stroke-width: 7; }
 .checker.dark:is(.movable, .selected) .halo { stroke: #4d9dff; }
 .checker.light.moved .halo { stroke: #e86a00; }
-.way { opacity: 0; transition: opacity .3s; pointer-events: none; }
-.way.on { opacity: .6; }
-.way path { fill: none; stroke: var(--mark); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 16 16; animation: way 1.4s linear infinite; }
-.way .head { fill: var(--mark); stroke: none; }
-@keyframes way { to { stroke-dashoffset: -32; } }
+.way { opacity: 0; pointer-events: none; }
+.way.on { opacity: 1; }
+.way path { fill: #ffc62e; opacity: .85; animation: way 2.5s linear infinite; }
+.way rect { fill: none; stroke: #ffc62e; stroke-width: 4; }
+#board .way text { fill: #ffc62e; font-size: 24px; }
+.way:not(.on) path { animation: none; }
+@keyframes way { 0% { opacity: 1; fill: #fff3c4; } 30%, 100% { opacity: .85; fill: #ffc62e; } }
 .landing { fill: #fff; fill-opacity: .8; stroke: var(--mark); stroke-width: 7; stroke-dasharray: 14 8; }
 .hit { fill: transparent; outline: none; }
 .hit.can { cursor: pointer; }
