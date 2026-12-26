@@ -6,6 +6,12 @@
 <meta name="description" content="Backgammon kostenlos im Browser gegen den Computer spielen, in zehn Schwierigkeitsstufen. Ohne Anmeldung.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#12353a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Backgammon">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/style.css">
 </head>
@@ -34,14 +40,16 @@
       <thead><tr><td></td><th scope="col">Du</th><th scope="col">Computer</th></tr></thead>
       <tbody>
         <tr><th scope="row">Punkte</th><td id="scoreH">0</td><td id="scoreC">0</td></tr>
-        <tr><th scope="row">Augen bis ins Ziel</th><td id="pipH">167</td><td id="pipC">167</td></tr>
-        <tr><th scope="row">Siege auf dieser Stufe</th><td id="winH">0</td><td id="winC">0</td></tr>
+        <tr><th scope="row">Augen übrig</th><td id="pipH">167</td><td id="pipC">167</td></tr>
+        <tr><th scope="row">Siege (Stufe)</th><td id="winH">0</td><td id="winC">0</td></tr>
       </tbody>
     </table>
 
     <label class="check"><input id="auto" type="checkbox"> Automatisch würfeln</label>
     <div class="links">
       <button id="new" type="button">Neues Spiel</button>
+      <button id="full" type="button" hidden>Vollbild</button>
+      <button id="install" type="button" hidden>Installieren</button>
       <button id="rules" type="button">Regeln</button>
       <button id="reset" type="button">Punkte löschen</button>
     </div>
@@ -64,8 +72,17 @@
   <p><b>Schlagen:</b> Ein einzelner Stein kann geschlagen werden. Er landet auf der Bar in der Mitte und muss zuerst wieder ins Spiel, bevor andere Steine ziehen dürfen.</p>
   <p><b>Zugpflicht:</b> Du musst so viele Würfel setzen wie möglich. Geht nur einer von beiden, dann den höheren. Das Spiel lässt nur erlaubte Züge zu.</p>
   <p><b>Punkte:</b> Ein Sieg zählt 1 Punkt. Hat der Verlierer noch keinen Stein ausgewürfelt, sind es 2 (Gammon). Steht dabei noch einer auf der Bar oder im Heimfeld des Siegers, sind es 3 (Backgammon).</p>
-  <p><b>Bedienung:</b> Stein antippen und dann das Zielfeld, oder den Stein dorthin ziehen. Mit der Tastatur: Leertaste würfelt und beendet den Zug, Z nimmt zurück, Tab und Enter wählen Felder.</p>
+  <p><b>Bedienung:</b> Stein antippen und dann das Zielfeld, oder den Stein dorthin ziehen. Zum Würfeln kannst du auch aufs Brett tippen. Mit der Tastatur: Leertaste würfelt und beendet den Zug, Z nimmt zurück, Tab und Enter wählen Felder.</p>
   <p><b>Faire Würfel:</b> Der Computer würfelt mit demselben Zufall wie du und kennt keine künftigen Würfe. Höhere Stufen denken nur besser.</p>
+  <form method="dialog"><button class="primary">Schließen</button></form>
+</dialog>
+
+<dialog id="installDialog" aria-labelledby="installTitle">
+  <h2 id="installTitle">Als App installieren</h2>
+  <p>Danach startet Backgammon vom Startbildschirm ohne Browserleiste und läuft auch ohne Internet.</p>
+  <p><b>Android-Tablet (Chrome):</b> Menü ⋮ oben rechts öffnen, dann „Zum Startbildschirm hinzufügen“ oder „App installieren“ wählen.</p>
+  <p><b>iPad (Safari):</b> Teilen-Symbol antippen, dann „Zum Home-Bildschirm“ wählen.</p>
+  <p><b>PC (Chrome oder Edge):</b> Auf das Installieren-Symbol rechts in der Adressleiste klicken.</p>
   <form method="dialog"><button class="primary">Schließen</button></form>
 </dialog>
 

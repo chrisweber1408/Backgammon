@@ -454,6 +454,7 @@
   // ---------------------------------------------------------------- Eingabe
 
   function tap(p) {
+    if (phase === "roll") { mainAction(); return; }
     if (phase !== "move") return;
     if (selected !== null && p !== selected) {
       const path = targetsFrom(selected).get(p);
@@ -475,10 +476,11 @@
   }
 
   let drag = null;
+  const markOver = (p) => hits.forEach((h, i) => h.classList.toggle("over", i === p));
   svg.addEventListener("pointerdown", (e) => {
-    if (phase !== "move" || e.button !== 0 || drag) return;
+    if ((phase !== "move" && phase !== "roll") || e.button !== 0 || drag) return;
     const at = toBoard(e), p = locate(at);
-    const can = BG.legalSteps(board, rest).some((s) => s.from === p);
+    const can = phase === "move" && BG.legalSteps(board, rest).some((s) => s.from === p);
     drag = { p, at, node: can ? stacks[0][p].at(-1) : null, moved: false, id: e.pointerId };
     svg.setPointerCapture(e.pointerId);
   });
@@ -493,7 +495,9 @@
       drag.node.classList.add("drag");
       refresh();
     }
-    place(drag.node, drag.node.pos[0] + dx, drag.node.pos[1] + dy);
+    // Unter dem Finger wäre der Stein verdeckt, deshalb schwebt er etwas darüber.
+    place(drag.node, drag.node.pos[0] + dx, drag.node.pos[1] + dy - (e.pointerType === "touch" ? 48 : 0));
+    markOver(locate(at));
   });
   function endDrag(e) {
     if (!drag || e.pointerId !== drag.id) return;
@@ -501,6 +505,7 @@
     drag = null;
     if (!moved) { if (e.type === "pointerup") tap(p); return; }
     node.classList.remove("drag");
+    markOver(-1);
     const path = e.type === "pointerup" && phase === "move" ? targetsFrom(p).get(locate(toBoard(e))) : null;
     if (path) { playPath(path); return; }
     selected = null;
@@ -555,6 +560,38 @@
     store("settings", settings);
     if (settings.auto && phase === "roll") mainAction();
   });
+
+  // ---------------------------------------------------------------- Vollbild und Installation
+
+  const page = document.documentElement;
+  const enterFull = page.requestFullscreen ?? page.webkitRequestFullscreen;
+  const exitFull = document.exitFullscreen ?? document.webkitExitFullscreen;
+  const isFull = () => Boolean(document.fullscreenElement ?? document.webkitFullscreenElement);
+  // Als App gestartet? Nur beim Laden prüfen, der Vollbild-Knopf ändert den Anzeigemodus.
+  const appFull = matchMedia("(display-mode: fullscreen)").matches && !isFull();
+  const isApp = appFull || matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+
+  $("full").hidden = !enterFull || appFull;
+  $("full").addEventListener("click", async () => {
+    try { await (isFull() ? exitFull.call(document) : enterFull.call(page)); }
+    catch { say("Der Browser erlaubt hier kein Vollbild."); }
+  });
+  for (const name of ["fullscreenchange", "webkitfullscreenchange"]) {
+    document.addEventListener(name, () => { $("full").textContent = isFull() ? "Vollbild aus" : "Vollbild"; });
+  }
+
+  let installPrompt = null;
+  $("install").hidden = isApp;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });
+  window.addEventListener("appinstalled", () => { $("install").hidden = true; });
+  $("install").addEventListener("click", () => {
+    // Wo der Browser es anbietet, direkt installieren, sonst den Weg erklären.
+    if (!installPrompt) { $("installDialog").showModal(); return; }
+    installPrompt.prompt();
+    installPrompt = null;
+  });
+
+  if (window.isSecureContext && navigator.serviceWorker) navigator.serviceWorker.register("sw.js").catch(() => {});
 
   // ---------------------------------------------------------------- Start: Partie fortsetzen oder neu
 

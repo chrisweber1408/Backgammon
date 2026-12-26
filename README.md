@@ -1,6 +1,6 @@
 # Backgammon
 
-Backgammon im Browser gegen den Computer, mit zehn Schwierigkeitsstufen. Reines HTML, CSS und JavaScript: kein Build, keine fremden Bibliotheken, keine Cookies, keine Anfragen an andere Server. Spielstand und Punkte bleiben im Browser (`localStorage`).
+Backgammon im Browser gegen den Computer, mit zehn Schwierigkeitsstufen. Optimiert für Tablets, als App installierbar und danach offline spielbar. Reines HTML, CSS und JavaScript: kein Build, keine fremden Bibliotheken, keine Cookies, keine Anfragen an andere Server. Spielstand und Punkte bleiben im Browser (`localStorage`).
 
 ## Auf GitHub Pages veröffentlichen
 
@@ -20,6 +20,7 @@ Backgammon im Browser gegen den Computer, mit zehn Schwierigkeitsstufen. Reines 
 | `js/weights.js` | Gelernte Gewichte (von `tools/train.js` erzeugt) |
 | `js/worker.js` | Rechnet die Züge des Computers im Hintergrund |
 | `js/game.js` | Brett, Eingabe, Spielablauf |
+| `sw.js`, `manifest.webmanifest` | Offline-Betrieb und Installation als App |
 | `test/` | Regeltests: `node --test` |
 | `tools/train.js` | Lernt durch Spielen gegen sich selbst |
 | `tools/arena.js` | Lässt die Stufen gegeneinander spielen |
