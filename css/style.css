@@ -55,6 +55,11 @@ main {
 .checker.moved .halo { stroke: #ffc62e; stroke-width: 7; }
 .checker.dark:is(.movable, .selected) .halo { stroke: #4d9dff; }
 .checker.light.moved .halo { stroke: #e86a00; }
+.way { opacity: 0; transition: opacity .3s; pointer-events: none; }
+.way.on { opacity: .6; }
+.way path { fill: none; stroke: var(--mark); stroke-width: 6; stroke-linecap: round; stroke-dasharray: 16 16; animation: way 1.4s linear infinite; }
+.way .head { fill: var(--mark); stroke: none; }
+@keyframes way { to { stroke-dashoffset: -32; } }
 .landing { fill: #fff; fill-opacity: .8; stroke: var(--mark); stroke-width: 7; stroke-dasharray: 14 8; }
 .hit { fill: transparent; outline: none; }
 .hit.can { cursor: pointer; }
@@ -188,5 +193,5 @@ dialog button:focus-visible { outline-color: #2b1b18; }
 }
 @media (prefers-reduced-motion: reduce) {
   .checker { transition: none; }
-  .die.thinking, .die.ask rect { animation: none; }
+  .die.thinking, .die.ask rect, .way path { animation: none; }
 }

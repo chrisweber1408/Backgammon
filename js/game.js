@@ -108,6 +108,12 @@
     el("text", { x: x + 35, y: low ? 772 : 22 }).textContent = p;
   }
 
+  // Zugrichtung des Menschen für die leichten Stufen: oben nach links, unten nach rechts
+  const HELP_LEVELS = 3;
+  const way = el("g", { class: "way" });
+  el("path", { d: "M916 373H62a17 17 0 0 0 0 34H894" }, way);
+  el("path", { class: "head", d: "M890 393L918 407L890 421Z" }, way);
+
   // Klickflächen: 1..24 Felder, 25 Bar, 0 Ablage
   const hits = [];
   for (let p = 0; p <= 25; p++) {
@@ -318,6 +324,8 @@
 
     $("undo").disabled = phase !== "move" || !undoList.length;
     $("hint").disabled = phase !== "move" || tipping;
+    const showWay = !settings.duo && settings.level <= HELP_LEVELS && (phase === "start" || phase === "roll" || phase === "move");
+    way.classList.toggle("on", showWay);
     const main = $("main");
     // Auf dem Brett steht der Knopf nur, wenn er etwas tut; gewürfelt wird auf den Würfeln.
     main.hidden = phase === "cpu" || phase === "roll" || (phase === "move" && steps.length > 0);
