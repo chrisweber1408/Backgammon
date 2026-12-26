@@ -1,8 +1,8 @@
 // Macht das Spiel offline spielbar: immer zuerst das Netz, sonst die gespeicherte Kopie.
 "use strict";
-const CACHE = "backgammon-2";
+const CACHE = "backgammon-3";
 const FILES = [
-  "./", "css/style.css", "js/engine.js", "js/weights.js", "js/worker.js", "js/game.js",
+  "./", "css/style.css", "js/engine.js", "js/weights.js", "js/worker.js", "js/sound.js", "js/game.js",
   "favicon.svg", "manifest.webmanifest", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png",
 ];
 

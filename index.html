@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
 <main>
@@ -61,6 +61,7 @@
     <button id="rules" type="button">Regeln</button>
     <button id="install" type="button" hidden>Als App installieren</button>
   </div>
+  <label class="check"><input id="sound" type="checkbox"> Töne</label>
   <label class="check"><input id="auto" type="checkbox"> Automatisch würfeln</label>
   <form method="dialog"><button class="primary">Schließen</button></form>
 </dialog>
@@ -110,8 +111,9 @@
 </dialog>
 
 <noscript>Für das Spiel muss JavaScript eingeschaltet sein.</noscript>
-<script src="js/engine.js?v=3"></script>
-<script src="js/weights.js?v=3"></script>
-<script src="js/game.js?v=3"></script>
+<script src="js/engine.js?v=4"></script>
+<script src="js/weights.js?v=4"></script>
+<script src="js/sound.js?v=4"></script>
+<script src="js/game.js?v=4"></script>
 </body>
 </html>

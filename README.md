@@ -19,6 +19,7 @@ Backgammon im Browser gegen den Computer, mit zehn Schwierigkeitsstufen. Optimie
 | `js/engine.js` | Regeln, Zuggenerator, neuronales Netz, Stufen (`LEVELS`) |
 | `js/weights.js` | Gelernte Gewichte (von `tools/train.js` erzeugt) |
 | `js/worker.js` | Rechnet die Züge des Computers im Hintergrund |
+| `js/sound.js` | Berechnete Klänge |
 | `js/game.js` | Brett, Eingabe, Spielablauf |
 | `sw.js`, `manifest.webmanifest` | Offline-Betrieb und Installation als App |
 | `test/` | Regeltests: `node --test` |

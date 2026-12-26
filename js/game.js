@@ -18,13 +18,18 @@
     try { localStorage.setItem("backgammon." + key, JSON.stringify(value)); } catch { /* z. B. privater Modus */ }
   };
 
-  const settings = Object.assign({ level: 3, auto: false, duo: false }, load("settings", {}));
+  const settings = Object.assign({ level: 3, auto: false, duo: false, sound: true }, load("settings", {}));
   const emptyStats = () => ({ score: [0, 0], wins: {}, duo: { score: [0, 0], wins: [0, 0] } });
   const MAX_HISTORY = 200;
   let past = Object.assign({ game: [], duo: [] }, load("history", {}));
   let stats = Object.assign(emptyStats(), load("stats", {}));
 
   // ---------------------------------------------------------------- Würfel und Computer
+
+  function rollDice() {
+    Sound.play("dice");
+    return [rollDie(), rollDie()];
+  }
 
   /** Gleichverteilter Würfel aus dem Zufallsgenerator des Browsers. */
   function rollDie() {
@@ -178,7 +183,9 @@
   }
 
   /** Bewegt einen Stein; Orte in der Zählung des Menschen, Ziel 0 = ausgewürfelt. */
-  function slide(side, from, to, hit) {
+  function slide(side, from, to, hit, delay = 0) {
+    // Der Klang kommt, wenn der Stein aufsetzt.
+    Sound.play(hit ? "hit" : to === 0 ? "off" : "place", 0.2 + delay);
     const node = stacks[side][from].pop();
     checkerLayer.append(node);
     node.getBoundingClientRect();
@@ -358,6 +365,7 @@
     clearGame();
     let a, b;
     do { a = rollDie(); b = rollDie(); } while (a === b);
+    Sound.play("dice");
     drawDice([{ value: a, side: 0 }, { value: b, side: 1 }]);
     turn = a > b ? 0 : 1;
     refresh();
@@ -391,7 +399,7 @@
     refresh();
     if (settings.auto) {
       const token = gameToken;
-      sleep(700).then(() => { if (token === gameToken && phase === "roll") startMove([rollDie(), rollDie()]); });
+      sleep(700).then(() => { if (token === gameToken && phase === "roll") startMove(rollDice()); });
     }
   }
 
@@ -414,6 +422,7 @@
     }
     phase = "cpu";
     refresh();
+    Sound.play("stuck", 0.6);
     say(settings.duo ? SIDES[turn] + " kann mit diesem Wurf nicht ziehen." : "Du kannst mit diesem Wurf nicht ziehen.");
     const token = gameToken;
     await sleep(1800);
@@ -435,13 +444,13 @@
   }
 
   function playPath(path) {
-    for (const s of path) {
+    for (const [i, s] of path.entries()) {
       undoList.push({ step: { ...s, from: at(s.from), to: at(s.to) }, board: Int8Array.from(board), rest: rest.slice(), stacks: stacks.map((side) => Object.fromEntries(Object.entries(side).map(([k, v]) => [k, v.slice()]))) });
       const view = viewOf(board);
       BG.applyStep(view, s.from, s.die);
       board = viewOf(view);
       rest.splice(rest.indexOf(s.die), 1);
-      moved.push(slide(turn, at(s.from), at(s.to), s.hit));
+      moved.push(slide(turn, at(s.from), at(s.to), s.hit, i * 0.12));
     }
     selected = null;
     marks.tip = [];
@@ -464,7 +473,7 @@
     refresh();
   }
 
-  async function cpuTurn(roll = [rollDie(), rollDie()]) {
+  async function cpuTurn(roll = rollDice()) {
     const token = gameToken;
     phase = "cpu";
     turn = 1;
@@ -504,6 +513,7 @@
     const r = BG.result(board);
     const points = Math.abs(r), winner = r > 0 ? 0 : 1;
     phase = "over";
+    Sound.play(settings.duo || winner === 0 ? "win" : "lose", 0.5);
     undoList = [];
     clearGame();
     if (settings.duo) {
@@ -540,7 +550,7 @@
   }
 
   function mainAction() {
-    if (phase === "roll") startMove([rollDie(), rollDie()]);
+    if (phase === "roll") startMove(rollDice());
     else if (phase === "start") begin();
     else if (phase === "over") newGame();
     else if (phase === "move" && !ownSteps().length) endTurn();
@@ -709,6 +719,12 @@
     showStart();
   });
 
+  $("sound").checked = Sound.enabled = settings.sound;
+  $("sound").addEventListener("change", (e) => {
+    settings.sound = Sound.enabled = e.target.checked;
+    store("settings", settings);
+    Sound.play("place");
+  });
   $("auto").checked = settings.auto;
   $("auto").addEventListener("change", (e) => {
     settings.auto = e.target.checked;
