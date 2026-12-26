@@ -18,8 +18,11 @@
     try { localStorage.setItem("backgammon." + key, JSON.stringify(value)); } catch { /* z. B. privater Modus */ }
   };
 
-  const settings = Object.assign({ level: 3, auto: false }, load("settings", {}));
-  let stats = Object.assign({ score: [0, 0], wins: {} }, load("stats", {}));
+  const settings = Object.assign({ level: 3, auto: false, duo: false }, load("settings", {}));
+  const emptyStats = () => ({ score: [0, 0], wins: {}, duo: { score: [0, 0], wins: [0, 0] } });
+  const MAX_HISTORY = 200;
+  let past = Object.assign({ game: [], duo: [] }, load("history", {}));
+  let stats = Object.assign(emptyStats(), load("stats", {}));
 
   // ---------------------------------------------------------------- Würfel und Computer
 
@@ -120,7 +123,7 @@
   const diceLayer = el("g", { "pointer-events": "none" });
 
   const makeChecker = (side) => {
-    const g = el("g", { class: "checker" }, checkerLayer);
+    const g = el("g", { class: "checker " + (side === 0 ? "light" : "dark") }, checkerLayer);
     const [fill, rim, ring] = side === 0 ? ["url(#light)", "#a3875a", "#cfb98d"] : ["url(#dark)", "#170a10", "#7d5361"];
     el("circle", { cx: 1, cy: 4, r: R - 1, fill: "#2a1208", "fill-opacity": .4 }, g);
     el("circle", { r: R - 1.5, fill, stroke: rim, "stroke-width": 2 }, g);
@@ -208,6 +211,7 @@
   // ---------------------------------------------------------------- Spielzustand
 
   let board = BG.startBoard();
+  let turn = 0;            // 0 = Hell (unten), 1 = Dunkel (oben)
   let phase = "over";      // roll | move | cpu | over
   let dice = null;         // Wurf des laufenden Zuges [d1, d2]
   let rest = [];           // noch nicht gesetzte Würfel
@@ -217,21 +221,32 @@
   let gameLevel = 10;      // niedrigste Stufe, die in dieser Partie eingestellt war
   let gameToken = 0;       // macht wartende Abläufe alter Partien ungültig
   let tipping = false;
+  let log = [];            // Züge der Partie: [Seite, Wurf, Text]
+  let moved = [];          // Steine, die in diesem Zug gezogen wurden
   let marks = { tip: [], last: [] };
 
   const say = (text) => { $("status").textContent = text; };
-  const saveGame = (turn) => store("game", turn === null ? null
-    : { board: Array.from(turnStart ?? board), turn, dice, level: gameLevel });
+  const SIDES = ["Hell", "Dunkel"];
+  const gameKey = () => (settings.duo ? "duo" : "game");
+  const saveGame = () => store(gameKey(), { board: Array.from(turnStart ?? board), turn, dice, level: gameLevel, log });
+  const clearGame = () => store(gameKey(), null);
+
+  // Die Engine rechnet immer aus Sicht des Spielers am Zug, das Brett ist aus Sicht von Hell gespeichert.
+  const viewOf = (b) => (turn === 0 ? Int8Array.from(b) : BG.flip(b));
+  /** Rechnet Felder zwischen beiden Sichten um (Bar 25 und Ablage 0 bleiben). */
+  const at = (p) => (turn === 0 || p === 0 || p === 25 ? p : 25 - p);
+  const ownSteps = () => BG.legalSteps(viewOf(board), rest);
+  const sayTurn = () => say(settings.duo ? SIDES[turn] + " ist am Zug." : "Du bist am Zug.");
 
   function describe(steps) {
     return steps.map((s) => (s.from === 25 ? "Bar" : s.from) + "/" + (s.to === 0 ? "raus" : s.to) + (s.hit ? "*" : "")).join(", ");
   }
 
-  /** Alle Ziele eines Steins, auch über mehrere Würfel hinweg: Map Ziel -> Schritte. */
+  /** Alle Ziele eines Steins, auch über mehrere Würfel hinweg: Map Feld -> Schritte aus Sicht des Spielers. */
   function targetsFrom(from) {
     const found = new Map();
     if (phase !== "move") return found;
-    let layer = [{ b: board, dice: rest, at: from, path: [] }];
+    let layer = [{ b: viewOf(board), dice: rest, at: at(from), path: [] }];
     while (layer.length) {
       const next = [];
       for (const n of layer) {
@@ -251,12 +266,13 @@
       }
       layer = next;
     }
-    return found;
+    return new Map([...found].map(([p, path]) => [at(p), path]));
   }
 
   function refresh() {
-    const steps = phase === "move" ? BG.legalSteps(board, rest) : [];
-    const sources = new Set(steps.map((s) => s.from));
+    const steps = phase === "move" ? ownSteps() : [];
+    const sources = new Set(steps.map((s) => at(s.from)));
+    hits[0].setAttribute("y", turn === 0 ? 400 : TOP);
     const targets = selected === null ? new Map() : targetsFrom(selected);
     for (let p = 0; p <= 25; p++) {
       const h = hits[p];
@@ -266,7 +282,7 @@
       h.classList.toggle("tip", marks.tip.includes(p));
       if (can || target) {
         const name = p === 25 ? "Bar" : p === 0 ? "Auswürfeln" : "Feld " + p;
-        const count = p === 0 ? "" : ", " + (board[p] < 0 ? -board[p] + " vom Computer" : board[p] + " eigene");
+        const count = p === 0 ? "" : ", " + stacks[turn][p].length + " eigene, " + stacks[1 - turn][p].length + " gegnerische";
         h.setAttribute("tabindex", 0);
         h.setAttribute("role", "button");
         h.setAttribute("aria-label", name + count + (target ? ", mögliches Ziel" : ""));
@@ -278,23 +294,29 @@
     }
     landingLayer.replaceChildren();
     for (const p of targets.keys()) {
-      const n = stacks[0][p].length;
-      const [cx, cy] = spot(0, p, n, n + 1);
+      const n = stacks[turn][p].length;
+      const [cx, cy] = spot(turn, p, n, n + 1);
       el("circle", { class: "landing", cx, cy, r: R - 6 }, landingLayer);
     }
-    for (const p of sources) stacks[0][p].at(-1)?.classList.add(p === selected ? "selected" : "movable");
+    for (const p of sources) stacks[turn][p].at(-1)?.classList.add(p === selected ? "selected" : "movable");
 
     $("undo").disabled = phase !== "move" || !undoList.length;
     $("hint").disabled = phase !== "move" || tipping;
     const main = $("main");
-    main.textContent = phase === "roll" ? "Würfeln" : phase === "over" ? "Neues Spiel" : phase === "cpu" ? "Computer ist dran" : "Zug beenden";
+    main.textContent = phase === "roll" ? (settings.duo ? SIDES[turn] + ": Würfeln" : "Würfeln") : phase === "over" ? "Neues Spiel" : phase === "cpu" ? (settings.duo ? "Moment …" : "Computer ist dran") : "Zug beenden";
     main.disabled = phase === "cpu" || (phase === "move" && steps.length > 0);
 
     $("pipH").textContent = BG.pips(board);
     $("pipC").textContent = BG.pips(BG.flip(board));
-    $("scoreH").textContent = stats.score[0];
-    $("scoreC").textContent = stats.score[1];
-    const w = stats.wins[settings.level] ?? [0, 0];
+    const score = settings.duo ? stats.duo.score : stats.score;
+    $("scoreH").textContent = score[0];
+    $("scoreC").textContent = score[1];
+    const w = settings.duo ? stats.duo.wins : stats.wins[settings.level] ?? [0, 0];
+    $("nameH").textContent = settings.duo ? SIDES[0] : "Du";
+    $("nameC").textContent = settings.duo ? SIDES[1] : "Computer";
+    $("winLabel").textContent = settings.duo ? "Siege" : "Siege (Stufe)";
+    $("levels").hidden = settings.duo;
+    $("mode").textContent = settings.duo ? "Gegen Computer" : "Zu zweit";
     $("winH").textContent = w[0];
     $("winC").textContent = w[1];
     $("levelName").textContent = LEVEL_NAMES[settings.level - 1];
@@ -305,7 +327,7 @@
     drawDice(BG.diceFor(...dice).map((value) => {
       const i = left.indexOf(value);
       if (i >= 0) left.splice(i, 1);
-      return { value, side: 0, used: i < 0 };
+      return { value, side: turn, used: i < 0 };
     }));
   }
 
@@ -316,22 +338,25 @@
     board = BG.startBoard();
     stacks = stacksFrom(board);
     layout();
-    turnStart = null; dice = null; rest = []; undoList = []; selected = null;
+    turnStart = null; dice = null; rest = []; undoList = []; selected = null; moved = [];
     marks = { tip: [], last: [] };
     gameLevel = settings.level;
     phase = "cpu";
-    saveGame(null);
+    log = [];
+    clearGame();
     let a, b;
     do { a = rollDie(); b = rollDie(); } while (a === b);
     drawDice([{ value: a, side: 0 }, { value: b, side: 1 }]);
+    turn = a > b ? 0 : 1;
     refresh();
     $("main").textContent = "Wer beginnt?";
-    say(a > b ? `Du hast ${a}, der Computer ${b}: Du beginnst.` : `Du hast ${a}, der Computer ${b}: Der Computer beginnt.`);
+    if (settings.duo) say(`Hell hat ${a}, Dunkel ${b}: ${SIDES[turn]} beginnt.`);
+    else say(a > b ? `Du hast ${a}, der Computer ${b}: Du beginnst.` : `Du hast ${a}, der Computer ${b}: Der Computer beginnt.`);
     dice = [a, b];
-    saveGame(a > b ? 0 : 1);
+    saveGame();
     await sleep(1600);
     if (token !== gameToken) return;
-    if (a > b) startMove([a, b]); else cpuTurn([a, b]);
+    if (turn === 0 || settings.duo) startMove([a, b]); else cpuTurn([a, b]);
   }
 
   function waitForRoll(text) {
@@ -339,7 +364,7 @@
     dice = null;
     turnStart = null;
     undoList = [];
-    saveGame(0);
+    saveGame();
     say(text);
     refresh();
     if (settings.auto) {
@@ -354,36 +379,54 @@
     turnStart = Int8Array.from(board);
     undoList = [];
     selected = null;
+    moved = [];
     marks = { tip: [], last: [] };
     phase = "move";
-    saveGame(0);
+    saveGame();
     showOwnDice();
-    if (BG.legalSteps(board, rest).length) {
-      say(board[25] > 0 ? "Setze zuerst deinen Stein von der Bar ein." : "Du bist am Zug.");
+    if (ownSteps().length) {
+      if (stacks[turn][25].length) say((settings.duo ? SIDES[turn] + ": " : "") + "Setze zuerst deinen Stein von der Bar ein.");
+      else sayTurn();
       refresh();
       return;
     }
     phase = "cpu";
     refresh();
-    say("Du kannst mit diesem Wurf nicht ziehen.");
+    say(settings.duo ? SIDES[turn] + " kann mit diesem Wurf nicht ziehen." : "Du kannst mit diesem Wurf nicht ziehen.");
     const token = gameToken;
     await sleep(1800);
-    if (token === gameToken) cpuTurn();
+    if (token === gameToken) endTurn();
+  }
+
+  /** Schreibt den beendeten Zug mit; Felder in der Zählung des Bretts. */
+  function logTurn(steps) {
+    log.push([turn, dice.join("-"), steps.length ? describe(steps) : "kein Zug möglich"]);
+  }
+
+  function endTurn() {
+    logTurn(undoList.map((u) => u.step));
+    if (!settings.duo) { cpuTurn(); return; }
+    selected = null;
+    marks = { tip: [], last: moved };
+    turn = 1 - turn;
+    waitForRoll(SIDES[turn] + " ist dran.");
   }
 
   function playPath(path) {
     for (const s of path) {
-      undoList.push({ board: Int8Array.from(board), rest: rest.slice(), stacks: stacks.map((side) => Object.fromEntries(Object.entries(side).map(([k, v]) => [k, v.slice()]))) });
-      BG.applyStep(board, s.from, s.die);
+      undoList.push({ step: { ...s, from: at(s.from), to: at(s.to) }, board: Int8Array.from(board), rest: rest.slice(), stacks: stacks.map((side) => Object.fromEntries(Object.entries(side).map(([k, v]) => [k, v.slice()]))) });
+      const view = viewOf(board);
+      BG.applyStep(view, s.from, s.die);
+      board = viewOf(view);
       rest.splice(rest.indexOf(s.die), 1);
-      slide(0, s.from, s.to, s.hit);
+      moved.push(slide(turn, at(s.from), at(s.to), s.hit));
     }
     selected = null;
     marks.tip = [];
     showOwnDice();
-    if (BG.result(board) !== 0) { finish(); return; }
-    say(BG.legalSteps(board, rest).length ? "Du bist am Zug."
-      : rest.length ? "Mehr geht nicht. Beende den Zug oder nimm ihn zurück." : "Beende den Zug oder nimm ihn zurück.");
+    if (BG.result(board) !== 0) { logTurn(undoList.map((u) => u.step)); finish(); return; }
+    if (ownSteps().length) sayTurn();
+    else say(rest.length ? "Mehr geht nicht. Beende den Zug oder nimm ihn zurück." : "Beende den Zug oder nimm ihn zurück.");
     refresh();
   }
 
@@ -391,22 +434,25 @@
     const last = undoList.pop();
     if (!last || phase !== "move") return;
     ({ board, rest, stacks } = last);
+    moved.pop();
     selected = null;
     layout();
     showOwnDice();
-    say("Du bist am Zug.");
+    sayTurn();
     refresh();
   }
 
   async function cpuTurn(roll = [rollDie(), rollDie()]) {
     const token = gameToken;
     phase = "cpu";
+    turn = 1;
     dice = roll;
     turnStart = null;
     undoList = [];
     selected = null;
+    moved = [];
     marks = { tip: [], last: [] };
-    saveGame(1);
+    saveGame();
     const shown = BG.diceFor(...roll).map((value) => ({ value, side: 1 }));
     drawDice(shown, true);
     say("Der Computer überlegt …");
@@ -416,7 +462,6 @@
     drawDice(shown);
     const mirrored = steps.map((s) => ({ ...s, from: s.from === 25 ? 25 : 25 - s.from, to: s.to === 0 ? 0 : 25 - s.to }));
     const view = BG.flip(board);
-    const moved = [];
     for (let i = 0; i < steps.length; i++) {
       BG.applyStep(view, steps[i].from, steps[i].die);
       board = BG.flip(view);
@@ -426,8 +471,10 @@
       await sleep(480);
       if (token !== gameToken) return;
     }
+    logTurn(mirrored);
     if (BG.result(board) !== 0) { finish(); return; }
     marks.last = moved;
+    turn = 0;
     waitForRoll(steps.length ? "Computer: " + describe(mirrored) + ". Du bist dran." : "Der Computer kann nicht ziehen. Du bist dran.");
   }
 
@@ -436,12 +483,20 @@
     const points = Math.abs(r), winner = r > 0 ? 0 : 1;
     phase = "over";
     undoList = [];
-    saveGame(null);
-    stats.score[winner] += points;
-    (stats.wins[gameLevel] ??= [0, 0])[winner]++;
+    clearGame();
+    if (settings.duo) {
+      stats.duo.score[winner] += points;
+      stats.duo.wins[winner]++;
+    } else {
+      stats.score[winner] += points;
+      (stats.wins[gameLevel] ??= [0, 0])[winner]++;
+    }
     store("stats", stats);
+    past[gameKey()].unshift({ time: Date.now(), winner, points, level: gameLevel, log });
+    past[gameKey()].length = Math.min(past[gameKey()].length, MAX_HISTORY);
+    store("history", past);
     const kind = ["", "", " mit Gammon", " mit Backgammon"][points];
-    say((winner === 0 ? "Du gewinnst" : "Der Computer gewinnt") + `${kind}: ${points} ${points === 1 ? "Punkt" : "Punkte"}.`);
+    say((settings.duo ? SIDES[winner] + " gewinnt" : winner === 0 ? "Du gewinnst" : "Der Computer gewinnt") + `${kind}: ${points} ${points === 1 ? "Punkt" : "Punkte"}.`);
     refresh();
   }
 
@@ -451,12 +506,13 @@
     say("Einen Moment, der beste Zug wird gesucht …");
     refresh();
     const token = gameToken, start = turnStart;
-    const steps = await think(start, dice, 10);
+    const steps = await think(viewOf(start), dice, 10);
     tipping = false;
     if (token === gameToken && start === turnStart && phase === "move") {
       while (undoList.length) undo();
-      marks.tip = steps.flatMap((s) => [s.from, s.to]);
-      say("Tipp: " + describe(steps));
+      const shown = steps.map((s) => ({ ...s, from: at(s.from), to: at(s.to) }));
+      marks.tip = shown.flatMap((s) => [s.from, s.to]);
+      say("Tipp: " + describe(shown));
     }
     refresh();
   }
@@ -464,7 +520,7 @@
   function mainAction() {
     if (phase === "roll") startMove([rollDie(), rollDie()]);
     else if (phase === "over") newGame();
-    else if (phase === "move" && !BG.legalSteps(board, rest).length) cpuTurn();
+    else if (phase === "move" && !ownSteps().length) endTurn();
   }
 
   // ---------------------------------------------------------------- Eingabe
@@ -476,7 +532,7 @@
       const path = targetsFrom(selected).get(p);
       if (path) { playPath(path); return; }
     }
-    const can = BG.legalSteps(board, rest).some((s) => s.from === p);
+    const can = ownSteps().some((s) => at(s.from) === p);
     selected = can && selected !== p ? p : null;
     refresh();
   }
@@ -495,14 +551,14 @@
   const markOver = (p) => hits.forEach((h, i) => h.classList.toggle("over", i === p));
   svg.addEventListener("pointerdown", (e) => {
     if ((phase !== "move" && phase !== "roll") || e.button !== 0 || drag) return;
-    const at = toBoard(e), p = locate(at);
-    const can = phase === "move" && BG.legalSteps(board, rest).some((s) => s.from === p);
-    drag = { p, at, node: can ? stacks[0][p].at(-1) : null, moved: false, id: e.pointerId };
+    const start = toBoard(e), p = locate(start);
+    const can = phase === "move" && ownSteps().some((s) => at(s.from) === p);
+    drag = { p, start, node: can ? stacks[turn][p].at(-1) : null, moved: false, id: e.pointerId };
     svg.setPointerCapture(e.pointerId);
   });
   svg.addEventListener("pointermove", (e) => {
     if (!drag?.node || e.pointerId !== drag.id || phase !== "move") return;
-    const at = toBoard(e), dx = at.x - drag.at.x, dy = at.y - drag.at.y;
+    const now = toBoard(e), dx = now.x - drag.start.x, dy = now.y - drag.start.y;
     if (!drag.moved) {
       if (Math.hypot(dx, dy) < 14) return;
       drag.moved = true;
@@ -513,7 +569,7 @@
     }
     // Unter dem Finger wäre der Stein verdeckt, deshalb schwebt er etwas darüber.
     place(drag.node, drag.node.pos[0] + dx, drag.node.pos[1] + dy - (e.pointerType === "touch" ? 48 : 0));
-    markOver(locate(at));
+    markOver(locate(now));
   });
   function endDrag(e) {
     if (!drag || e.pointerId !== drag.id) return;
@@ -549,11 +605,58 @@
     if (phase === "over") newGame();
     else ask("Neues Spiel beginnen?", "Die laufende Partie wird abgebrochen und nicht gewertet.", "Neues Spiel", newGame);
   });
-  $("reset").addEventListener("click", () => ask("Punkte löschen?", "Punkte und Siege auf allen Stufen werden auf null gesetzt.", "Löschen", () => {
-    stats = { score: [0, 0], wins: {} };
+  $("reset").addEventListener("click", () => ask("Historie und Punkte löschen?", "Alle gespielten Partien, Punkte und Siege werden gelöscht, gegen den Computer und zu zweit. Die laufende Partie bleibt.", "Löschen", () => {
+    stats = emptyStats();
+    past = { game: [], duo: [] };
     store("stats", stats);
+    store("history", past);
     refresh();
+    fillHistory();
   }));
+
+  // ---------------------------------------------------------------- Historie
+
+  const node = (name, text, parent, cls) => {
+    const n = document.createElement(name);
+    n.textContent = text;
+    if (cls) n.className = cls;
+    parent.append(n);
+    return n;
+  };
+  const sideName = (side) => (settings.duo ? SIDES[side] : ["Du", "Computer"][side]);
+
+  function fillMoves(list, moves) {
+    list.replaceChildren();
+    if (!moves.length) node("li", "Noch keine Züge.", list, "empty");
+    moves.forEach(([side, roll, text], i) => {
+      const li = node("li", "", list);
+      for (const part of [i + 1 + ".", sideName(side), roll, text]) node("span", part, li);
+    });
+  }
+
+  function fillHistory() {
+    $("historyTitle").textContent = settings.duo ? "Historie: zu zweit" : "Historie: gegen den Computer";
+    fillMoves($("currentMoves"), phase === "over" ? [] : log);
+    const box = $("pastGames"), games = past[gameKey()];
+    box.replaceChildren();
+    if (!games.length) node("p", "Noch keine Partie beendet.", box);
+    for (const g of games) {
+      const item = node("details", "", box);
+      const won = settings.duo ? SIDES[g.winner] + " gewinnt" : g.winner === 0 ? "Du gewinnst" : "Computer gewinnt";
+      const head = node("summary", won + ["", "", " mit Gammon", " mit Backgammon"][g.points] + ", " + g.points + (g.points === 1 ? " Punkt" : " Punkte"), item);
+      const when = new Date(g.time).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
+      node("span", when + (settings.duo ? "" : ", Stufe " + g.level) + ", " + g.log.length + " Züge", head);
+      // Züge erst beim Aufklappen aufbauen, das hält lange Listen schnell.
+      item.addEventListener("toggle", () => {
+        if (item.open && !item.querySelector("ol")) fillMoves(node("ol", "", item, "moves"), g.log);
+      });
+    }
+  }
+  $("history").addEventListener("click", () => {
+    fillHistory();
+    $("historyDialog").showModal();
+    $("currentMoves").scrollTop = $("currentMoves").scrollHeight;
+  });
 
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || document.querySelector("dialog[open]")) return;
@@ -570,6 +673,12 @@
     store("settings", settings);
     refresh();
   });
+  $("mode").addEventListener("click", () => {
+    settings.duo = !settings.duo;
+    store("settings", settings);
+    resume();
+  });
+
   $("auto").checked = settings.auto;
   $("auto").addEventListener("change", (e) => {
     settings.auto = e.target.checked;
@@ -611,14 +720,22 @@
 
   // ---------------------------------------------------------------- Start: Partie fortsetzen oder neu
 
-  const saved = load("game", null);
-  if (saved?.board?.length === 26) {
+  function resume() {
+    const saved = load(gameKey(), null);
+    if (saved?.board?.length !== 26) { newGame(); return; }
+    gameToken++;
     board = Int8Array.from(saved.board);
+    turn = saved.turn;
+    turnStart = null; dice = null; rest = []; undoList = []; selected = null; moved = [];
+    marks = { tip: [], last: [] };
     gameLevel = Math.min(saved.level, settings.level);
+    log = saved.log ?? [];
     stacks = stacksFrom(board);
     layout();
-    if (saved.turn === 1) cpuTurn(saved.dice ?? undefined);
+    drawDice([]);
+    if (turn === 1 && !settings.duo) cpuTurn(saved.dice ?? undefined);
     else if (saved.dice) startMove(saved.dice);
-    else waitForRoll("Willkommen zurück. Du bist dran.");
-  } else newGame();
+    else waitForRoll(settings.duo ? SIDES[turn] + " ist dran." : "Willkommen zurück. Du bist dran.");
+  }
+  resume();
 }

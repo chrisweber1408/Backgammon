@@ -44,6 +44,8 @@ main {
 .checker.movable .halo { stroke: var(--mark); stroke-width: 6; }
 .checker.selected .halo { stroke: var(--mark); stroke-width: 9; fill: var(--mark); fill-opacity: .45; }
 .checker.moved .halo { stroke: #ffc62e; stroke-width: 7; }
+.checker.dark:is(.movable, .selected) .halo { stroke: #4d9dff; }
+.checker.light.moved .halo { stroke: #e86a00; }
 .landing { fill: #fff; fill-opacity: .8; stroke: var(--mark); stroke-width: 7; stroke-dasharray: 14 8; }
 .hit { fill: transparent; outline: none; }
 .hit.can { cursor: pointer; }
@@ -101,6 +103,15 @@ dialog {
 }
 dialog::backdrop { background: #061a1dcc; }
 dialog p { margin: 0 0 12px; }
+h3 { margin: 18px 0 8px; font-size: 18px; }
+.moves { margin: 0; padding: 0; list-style: none; max-height: 34dvh; overflow: auto; font-variant-numeric: tabular-nums; }
+.moves li { display: grid; grid-template-columns: 2.2em 5.5em 3em minmax(0, 1fr); gap: 8px; padding: 6px 0; border-bottom: 1px solid #dcc9a3; }
+.moves li.empty { display: block; }
+#pastGames p { margin: 0; }
+#pastGames details { border-bottom: 1px solid #dcc9a3; }
+#pastGames summary { padding: 11px 0; cursor: pointer; }
+#pastGames summary span { display: block; padding-left: 1.1em; color: #6d5140; font-size: 15px; }
+#pastGames .moves { padding: 0 0 12px 1.1em; }
 dialog form { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 dialog button:not(.primary) { background: transparent; color: inherit; border-color: #a58a66; }
 dialog button:focus-visible { outline-color: #2b1b18; }

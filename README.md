@@ -1,6 +1,6 @@
 # Backgammon
 
-Backgammon im Browser gegen den Computer, mit zehn Schwierigkeitsstufen. Optimiert für Tablets, als App installierbar und danach offline spielbar. Reines HTML, CSS und JavaScript: kein Build, keine fremden Bibliotheken, keine Cookies, keine Anfragen an andere Server. Spielstand und Punkte bleiben im Browser (`localStorage`).
+Backgammon im Browser gegen den Computer, mit zehn Schwierigkeitsstufen. Optimiert für Tablets, als App installierbar und danach offline spielbar. Auch zu zweit am selben Gerät spielbar. Reines HTML, CSS und JavaScript: kein Build, keine fremden Bibliotheken, keine Cookies, keine Anfragen an andere Server. Spielstand und Punkte bleiben im Browser (`localStorage`).
 
 ## Auf GitHub Pages veröffentlichen
 

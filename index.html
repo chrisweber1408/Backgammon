@@ -37,24 +37,37 @@
     </fieldset>
 
     <table>
-      <thead><tr><td></td><th scope="col">Du</th><th scope="col">Computer</th></tr></thead>
+      <thead><tr><td></td><th scope="col" id="nameH">Du</th><th scope="col" id="nameC">Computer</th></tr></thead>
       <tbody>
         <tr><th scope="row">Punkte</th><td id="scoreH">0</td><td id="scoreC">0</td></tr>
         <tr><th scope="row">Augen übrig</th><td id="pipH">167</td><td id="pipC">167</td></tr>
-        <tr><th scope="row">Siege (Stufe)</th><td id="winH">0</td><td id="winC">0</td></tr>
+        <tr><th scope="row" id="winLabel">Siege (Stufe)</th><td id="winH">0</td><td id="winC">0</td></tr>
       </tbody>
     </table>
 
     <label class="check"><input id="auto" type="checkbox"> Automatisch würfeln</label>
     <div class="links">
       <button id="new" type="button">Neues Spiel</button>
+      <button id="mode" type="button">Zu zweit</button>
       <button id="full" type="button" hidden>Vollbild</button>
       <button id="install" type="button" hidden>Installieren</button>
       <button id="rules" type="button">Regeln</button>
-      <button id="reset" type="button">Punkte löschen</button>
+      <button id="history" type="button">Historie</button>
     </div>
   </aside>
 </main>
+
+<dialog id="historyDialog" aria-labelledby="historyTitle">
+  <h2 id="historyTitle"></h2>
+  <h3>Laufende Partie</h3>
+  <ol id="currentMoves" class="moves" tabindex="0" aria-label="Züge der laufenden Partie"></ol>
+  <h3>Gespielte Partien</h3>
+  <div id="pastGames"></div>
+  <form method="dialog">
+    <button id="reset" type="button">Alles löschen</button>
+    <button class="primary">Schließen</button>
+  </form>
+</dialog>
 
 <dialog id="askDialog" aria-labelledby="askTitle">
   <h2 id="askTitle"></h2>
@@ -73,6 +86,7 @@
   <p><b>Schlagen:</b> Ein einzelner Stein kann geschlagen werden. Er landet auf der Bar in der Mitte und muss zuerst wieder ins Spiel, bevor andere Steine ziehen dürfen.</p>
   <p><b>Zugpflicht:</b> Du musst so viele Würfel setzen wie möglich. Geht nur einer von beiden, dann den höheren. Das Spiel lässt nur erlaubte Züge zu.</p>
   <p><b>Punkte:</b> Ein Sieg zählt 1 Punkt. Hat der Verlierer noch keinen Stein ausgewürfelt, sind es 2 (Gammon). Steht dabei noch einer auf der Bar oder im Heimfeld des Siegers, sind es 3 (Backgammon).</p>
+  <p><b>Zu zweit:</b> Zwei Spieler ziehen abwechselnd am selben Gerät. Hell läuft von 24 nach 1 und würfelt unten rechts aus, Dunkel läuft von 1 nach 24 und würfelt oben rechts aus. Die Partie gegen den Computer bleibt gespeichert, du kannst jederzeit wechseln.</p>
   <p><b>Bedienung:</b> Stein antippen und dann das Zielfeld, oder den Stein dorthin ziehen. Zum Würfeln kannst du auch aufs Brett tippen. Mit der Tastatur: Leertaste würfelt und beendet den Zug, Z nimmt zurück, Tab und Enter wählen Felder.</p>
   <p><b>Faire Würfel:</b> Der Computer würfelt mit demselben Zufall wie du und kennt keine künftigen Würfe. Höhere Stufen denken nur besser.</p>
   <form method="dialog"><button class="primary">Schließen</button></form>
