@@ -18,7 +18,7 @@
     try { localStorage.setItem("backgammon." + key, JSON.stringify(value)); } catch { /* z. B. privater Modus */ }
   };
 
-  const settings = Object.assign({ level: 3, auto: false, duo: false, sound: true }, load("settings", {}));
+  const settings = Object.assign({ level: 3, auto: false, duo: false, sound: true, dice: "wood" }, load("settings", {}));
   const emptyStats = () => ({ score: [0, 0], wins: {}, duo: { score: [0, 0], wins: [0, 0] } });
   const MAX_HISTORY = 200;
   let past = Object.assign({ game: [], duo: [] }, load("history", {}));
@@ -752,8 +752,26 @@
   $("sound").addEventListener("change", (e) => {
     settings.sound = Sound.enabled = e.target.checked;
     store("settings", settings);
+    showDiceStyle();
     Sound.play("place");
   });
+  function showDiceStyle() {
+    Sound.diceStyle = settings.dice;
+    for (const b of $("diceStyles").querySelectorAll("button")) {
+      b.classList.toggle("primary", b.value === settings.dice);
+      b.setAttribute("aria-pressed", b.value === settings.dice);
+      b.disabled = !settings.sound;
+    }
+  }
+  $("diceStyles").addEventListener("click", (e) => {
+    const button = e.target.closest("button");
+    if (!button) return;
+    settings.dice = button.value;
+    store("settings", settings);
+    showDiceStyle();
+    Sound.play("dice");
+  });
+  showDiceStyle();
   $("auto").checked = settings.auto;
   $("auto").addEventListener("change", (e) => {
     settings.auto = e.target.checked;

@@ -13,7 +13,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/style.css?v=6">
+<link rel="stylesheet" href="css/style.css?v=7">
 </head>
 <body>
 <main>
@@ -62,6 +62,12 @@
     <button id="install" type="button" hidden>Als App installieren</button>
   </div>
   <label class="check"><input id="sound" type="checkbox"> Töne</label>
+  <p id="diceLabel">Würfelklang (antippen zum Anhören)</p>
+  <div id="diceStyles" role="group" aria-labelledby="diceLabel">
+    <button type="button" value="wood">Holz</button>
+    <button type="button" value="cup">Becher</button>
+    <button type="button" value="felt">Filz</button>
+  </div>
   <label class="check"><input id="auto" type="checkbox"> Automatisch würfeln</label>
   <form method="dialog"><button class="primary">Schließen</button></form>
 </dialog>
@@ -112,9 +118,9 @@
 </dialog>
 
 <noscript>Für das Spiel muss JavaScript eingeschaltet sein.</noscript>
-<script src="js/engine.js?v=6"></script>
-<script src="js/weights.js?v=6"></script>
-<script src="js/sound.js?v=6"></script>
-<script src="js/game.js?v=6"></script>
+<script src="js/engine.js?v=7"></script>
+<script src="js/weights.js?v=7"></script>
+<script src="js/sound.js?v=7"></script>
+<script src="js/game.js?v=7"></script>
 </body>
 </html>
