@@ -99,7 +99,7 @@ const Sound = (() => {
     /** Auf weichem Filz: dumpf, wenige Sprünge. */
     felt(c, d, t) { throwDice(c, d, t, 0.65, { pitch: 1500, clear: 0.07, board: 0.85 }, 4, 0.55); },
   };
-  let diceStyle = "wood";
+  let diceStyle = "felt";
 
   const SOUNDS = {
     dice(c, d, t) { DICE[diceStyle](c, d, t); },
@@ -150,7 +150,7 @@ const Sound = (() => {
       if (!enabled || !ctx || document.hidden) return;
       SOUNDS[name](ctx, out, ctx.currentTime + 0.01 + delay);
     },
-    set diceStyle(name) { diceStyle = DICE[name] ? name : "wood"; },
+    set diceStyle(name) { diceStyle = DICE[name] ? name : "felt"; },
     set enabled(value) {
       enabled = value;
       if (value) unlock();

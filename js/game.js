@@ -18,7 +18,7 @@
     try { localStorage.setItem("backgammon." + key, JSON.stringify(value)); } catch { /* z. B. privater Modus */ }
   };
 
-  const settings = Object.assign({ level: 3, auto: false, duo: false, sound: true, dice: "wood" }, load("settings", {}));
+  const settings = Object.assign({ level: 3, auto: false, duo: false, sound: true, diceSound: "felt" }, load("settings", {}));
   const emptyStats = () => ({ score: [0, 0], wins: {}, duo: { score: [0, 0], wins: [0, 0] } });
   const MAX_HISTORY = 200;
   let past = Object.assign({ game: [], duo: [] }, load("history", {}));
@@ -756,17 +756,17 @@
     Sound.play("place");
   });
   function showDiceStyle() {
-    Sound.diceStyle = settings.dice;
+    Sound.diceStyle = settings.diceSound;
     for (const b of $("diceStyles").querySelectorAll("button")) {
-      b.classList.toggle("primary", b.value === settings.dice);
-      b.setAttribute("aria-pressed", b.value === settings.dice);
+      b.classList.toggle("primary", b.value === settings.diceSound);
+      b.setAttribute("aria-pressed", b.value === settings.diceSound);
       b.disabled = !settings.sound;
     }
   }
   $("diceStyles").addEventListener("click", (e) => {
     const button = e.target.closest("button");
     if (!button) return;
-    settings.dice = button.value;
+    settings.diceSound = button.value;
     store("settings", settings);
     showDiceStyle();
     Sound.play("dice");
